@@ -92,6 +92,13 @@ class PadKey {
     this.isDown = false;
     this._justDown = false;
     this._held = 0;
+    this._gamepadDown = false;
+  }
+
+  update(latch = true) {
+    const down = this._held > 0 || this._gamepadDown;
+    if (latch && down && !this.isDown) this._justDown = true;
+    this.isDown = down;
   }
 }
 
@@ -104,10 +111,15 @@ export class LocalKeys {
     this._byCode = new Map(); // code → PadKey[]
     this._onDown = (e) => this._key(e, true);
     this._onUp = (e) => this._key(e, false);
-    this._onBlur = () => this._byCode.forEach((keys) => keys.forEach((k) => {
-      k.isDown = false;
-      k._held = 0;
-    }));
+    this._gamepadPads = new Map();
+    this._onBlur = () => {
+      this._byCode.forEach((keys) => keys.forEach((key) => { key._held = 0; }));
+      this._gamepadPads.forEach((pad) => ACTIONS.forEach((action) => {
+        pad[action]._gamepadDown = false;
+      }));
+      this._byCode.forEach((keys) => keys.forEach((key) => key.update(false)));
+      this.settle();
+    };
     window.addEventListener('keydown', this._onDown);
     window.addEventListener('keyup', this._onUp);
     window.addEventListener('blur', this._onBlur);
@@ -118,7 +130,7 @@ export class LocalKeys {
    * bound to one code or several.
    * @param {Record<string, string|string[]>} set
    */
-  pad(set, extra = {}) {
+  pad(set, extra = {}, gamepadIndex = null) {
     const pad = {};
     ACTIONS.forEach((a) => {
       const key = new PadKey();
@@ -129,6 +141,7 @@ export class LocalKeys {
       });
       pad[a] = key;
     });
+    if (gamepadIndex !== null) this._gamepadPads.set(gamepadIndex, pad);
     return pad;
   }
 
@@ -141,15 +154,34 @@ export class LocalKeys {
     keys.forEach((k) => {
       // a key bound twice to one action (X and Space) is down while either is
       k._held = Math.max(0, k._held + (down ? 1 : -1));
-      const was = k.isDown;
-      k.isDown = k._held > 0;
-      if (k.isDown && !was) k._justDown = true;
+      k.update();
+    });
+  }
+
+  /** Standard browser mapping. A and B are the two gameplay actions. */
+  pollGamepads(latch = true) {
+    if (!this._gamepadPads.size) return;
+    const gamepads = document.hasFocus() ? navigator.getGamepads?.() : [];
+    this._gamepadPads.forEach((pad, index) => {
+      const device = gamepads?.[index];
+      const standard = device?.mapping === 'standard' && device.connected;
+      const button = (n) => standard && device.buttons[n]?.pressed;
+      const x = standard ? device.axes[0] ?? 0 : 0;
+      const y = standard ? device.axes[1] ?? 0 : 0;
+      const held = [button(14) || x < -0.5, button(15) || x > 0.5,
+        button(12) || y < -0.5, button(13) || y > 0.5, button(0), button(1)];
+      ACTIONS.forEach((action, i) => {
+        pad[action]._gamepadDown = Boolean(held[i]);
+        pad[action].update(latch);
+      });
     });
   }
 
   /** Forgets presses not yet read: after a pause, they were the menu's. */
   settle() {
+    this.pollGamepads(false);
     this._byCode.forEach((keys) => keys.forEach((k) => { k._justDown = false; }));
+    this._gamepadPads.forEach((pad) => ACTIONS.forEach((action) => { pad[action]._justDown = false; }));
   }
 
   destroy() {

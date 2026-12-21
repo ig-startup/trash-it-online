@@ -503,7 +503,7 @@ export default class GameScene extends Phaser.Scene {
         { hammer: this._hammerIndex, hand: level.handOptions || 0 });
       player.drawAtStart(this.time.now);
       const set = keySets[pd.pad ?? i] || keySets[0];
-      const pad = this._keys.pad(set, here.length === 1 ? SOLO_EXTRA : {});
+      const pad = this._keys.pad(set, here.length === 1 ? SOLO_EXTRA : {}, this._local ? i : null);
       // His flag (`.OB` class 2 + his index): where he flies home to once
       // flattened (VA 0x2a2fe).
       player.flag = (level.flags || [])[spawnIndex] || null;
@@ -1017,6 +1017,7 @@ export default class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     if (!this._jacks) return;
+    this._keys.pollGamepads();
     if (this._countdown) this._countdown.update(delta);
     this._tickClock(delta);
     const live = this._liveJacks();
