@@ -933,6 +933,10 @@ export default class GameScene extends Phaser.Scene {
       stroke: '#000000',
       strokeThickness: 3,
     }).setOrigin(0.5, 0).setDepth(10));
+    this._bonusStatus = this._hud(this.add.text(this.scale.width / 2, panelTop + 78, '', {
+      fontSize: '14px',
+      color: '#bdf8e8',
+    }).setOrigin(0.5, 0).setDepth(10));
     this._showTrash();
     this._showBins();
 
@@ -986,7 +990,12 @@ export default class GameScene extends Phaser.Scene {
       this._flashBonus(`ТАЙ-БРЕЙК: ${this._active.map((id) => this._nameOf(id)).join(' и ')}`);
     }
     if (this._arcade) {
-      this._flashBonus(missionText(this._arcade.entry.mission), 3500);
+      this._hud(this.add.text(this.scale.width / 2, 12, missionText(this._arcade.entry.mission), {
+        fontSize: '14px',
+        color: '#ffffff',
+        backgroundColor: '#182435',
+        padding: { x: 10, y: 5 },
+      }).setOrigin(0.5, 0).setDepth(10));
     }
 
     // Esc pauses a game played at this keyboard (PauseScene.js).
@@ -1044,6 +1053,10 @@ export default class GameScene extends Phaser.Scene {
     const ticks = (delta * 60) / 1000;
     this._superHoover = Math.max(0, this._superHoover - ticks);
     this._doublePoints = Math.max(0, this._doublePoints - ticks);
+    this._bonusStatus.setText([
+      this._doublePoints > 0 && `ДВОЙНЫЕ ОЧКИ · ${Math.ceil(this._doublePoints / 60)} с`,
+      this._superHoover > 0 && `СУПЕРПЫЛЕСОС · ${Math.ceil(this._superHoover / 60)} с`,
+    ].filter(Boolean).join('     '));
     const hoovers = [];
     live.forEach(({ player }) => {
       let box = player.hooverBox;
@@ -1153,9 +1166,7 @@ export default class GameScene extends Phaser.Scene {
     const mins = Math.floor(timeLeft / 60);
     const secs = timeLeft % 60;
     this.timerText.setText(`${mins}:${secs.toString().padStart(2, '0')}`);
-    if (timeLeft < 20) {
-      this.timerText.setStyle({ fill: timeLeft % 2 ? '#ff4444' : '#ffffff', stroke: '#000000', strokeThickness: 4 });
-    }
+    this.timerText.setColor(timeLeft < 20 && timeLeft % 2 ? '#ff4444' : '#ffffff');
   }
 
   /** The clock run here, when no server does: down a second a second. */
