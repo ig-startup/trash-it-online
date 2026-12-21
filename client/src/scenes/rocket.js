@@ -13,9 +13,6 @@ import { playSfx } from '../audio/sfx';
  * piece the crawler wants next is driven to the pad and a crane arm sets
  * it on the stack; the last one sets option 0x800, which lets the bell go.
  *
- * Not here: the forklift's engine sound (0x14, a looping voice whose rate
- * follows the revs), its dust, and the gear lever on the driver's panel.
- *
  * In the game's own units, stepped at its 60 Hz.
  */
 const HZ = 60;
@@ -103,6 +100,7 @@ export default class Rocket {
    * @param {() => void} done  the last piece is on: option 0x800
    */
   constructor(scene, crawler, bits, forklifts, floor, blockAt, done) {
+    this._scene = scene;
     this._floor = floor;
     this._blockAt = blockAt;
     this._done = done;
@@ -407,7 +405,12 @@ export default class Rocket {
       else f.x += dx;
     }
 
-    if (this._gearbox(f, keys)) f.jolt = JOLT;
+    const braking = keys && Math.abs(f.vx) > STOP && (f.left
+      ? keys.right && !keys.left : keys.left && !keys.right);
+    const shifted = this._gearbox(f, keys);
+    if (shifted) f.jolt = JOLT;
+    if (top !== null && (shifted || (braking && this._tick % 6 === 0))) this._dust(f);
+    f.rpm = Math.abs(f.vx) / RATIO[f.gear];
     if (f.jolt > 0) f.jolt -= 1;
 
     this._forksTick(f);
@@ -422,6 +425,15 @@ export default class Rocket {
         pl.body.setVelocity(pl.body.velocity.x, f.dropped * HZ);
       } else this._seat(f);
     }
+  }
+
+  _dust(f) {
+    const dir = f.left ? -1 : 1;
+    const dust = this._scene.add.circle(f.x - dir * 12, f.y - 2, 4, 0xc3b194, 0.6).setDepth(2);
+    this._scene.tweens.add({
+      targets: dust, x: dust.x - dir * 16, y: dust.y - 8,
+      scale: 2, alpha: 0, duration: 280, onComplete: () => dust.destroy(),
+    });
   }
 
   /**

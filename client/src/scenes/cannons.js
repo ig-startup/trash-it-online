@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PROP_ANIMS, PROP_FRAME_INFO } from '../entities/props';
 import { COL } from './blockKinds';
-import { playSfx, SFX } from '../audio/sfx';
+import { playSfx, playWorldSfx, SFX } from '../audio/sfx';
 
 /**
  * Cannons — `.OB` class 6 (constructor VA 0x5f69a). See "The cannon" in
@@ -75,6 +75,7 @@ export default class Cannons {
    */
   constructor(scene, placed, blockAt, bottom, fire = () => {}) {
     this._fire = fire;
+    this._camera = scene.cameras.main;
     this._now = 0;
     this._blockAt = blockAt;
     this._bottom = bottom;
@@ -266,7 +267,7 @@ export default class Cannons {
     const dir = c.left ? -1 : 1;
     const v = SHOT[c.wheels ? 3 : 4];
     h.sprite.setVisible(true);
-    playSfx(SFX.CANNON_FIRE);   // cannon_fire, heard from the camera (not panned here)
+    playWorldSfx(SFX.CANNON_FIRE, this._camera, c.x, c.y);
     this._fire(h, c.x + dir * MUZZLE.x, c.y + MUZZLE.y, dir * v, -v, c);
     if (c.wheels) {
       c.vx = -dir * v / 2;

@@ -17,7 +17,7 @@ import SOUNDS from './sounds.json';
  *   period, the pitch slide adds its step every n ticks for so many steps,
  *   the jitter knocks `random & mask` off the rate every n ticks; then the
  *   wait counts down and, at zero, the script runs on to its next yield.
- * - The pan ops (4, 5, 15, 16) are not played: everything is centred.
+ * - World effects can set their stereo position and gain at playback.
  *
  * Rates are Hz; a sample at its file rate plays at its own speed.
  */
@@ -75,10 +75,45 @@ export function toggleMute() {
   return muted;
 }
 
+/** Pan and attenuate a world sound relative to the visible play area. */
+export function playWorldSfx(id, camera, x, y, opts = {}) {
+  const view = camera.worldView;
+  const dx = (x - view.centerX) / Math.max(1, view.width / 2);
+  const dy = (y - view.centerY) / Math.max(1, view.height / 2);
+  const distance = Math.hypot(dx, dy);
+  return playSfx(id, {
+    ...opts,
+    pan: Math.max(-1, Math.min(1, dx)),
+    gain: 1 / (1 + distance * distance * 0.6),
+  });
+}
+
+/** A quiet synthesized motor routed through the game's effects volume. */
+export function startMotor() {
+  if (!ctx || !out) return null;
+  const oscillator = ctx.createOscillator();
+  const gain = ctx.createGain();
+  oscillator.type = 'triangle';
+  oscillator.frequency.value = 42;
+  gain.gain.value = 0.045;
+  oscillator.connect(gain).connect(out);
+  oscillator.start();
+  return {
+    rev(rpm) {
+      oscillator.frequency.setTargetAtTime(42 + Math.min(rpm, 18000) / 230, ctx.currentTime, 0.05);
+    },
+    stop() {
+      oscillator.stop();
+      oscillator.disconnect();
+      gain.disconnect();
+    },
+  };
+}
+
 /**
  * Starts sound `id` (`play_sound` 0x15de2).
  * @param {number} id  an index into the script table
- * @param {{delay?: number, bank?: 'game' | 'front'}} [opts]  `delay`:
+ * @param {{delay?: number, bank?: 'game' | 'front', pan?: number, gain?: number}} [opts]  `delay`:
  *   ticks before its first op — what `blow_walk_cells` and
  *   `play_sound_staggered` write into the new voice (+0x18) so a blow's
  *   cells do not all sound at once; `bank`: whose scripts (`playFrontSfx`)
@@ -100,6 +135,8 @@ export function playSfx(id, opts = {}) {
     pc: 0,
     wait: opts.delay || 0,
     src: null,
+    gain: opts.gain ?? 1,
+    pan: opts.pan ?? 0,
     sample: -1,
     base: 0,
     vib: null, vibOff: 0,
@@ -157,6 +194,8 @@ function stopSample(v) {
   try { v.src.stop(); } catch { /* already ended */ }
   v.src.disconnect();
   v.src = null;
+  v.route?.();
+  v.route = null;
 }
 
 function startSample(v, index, rate) {
@@ -172,8 +211,24 @@ function startSample(v, index, rate) {
     src.loop = true;
     [src.loopStart, src.loopEnd] = info.loop;
   }
-  src.connect(out);
-  src.onended = () => { if (v.src === src) v.src = null; };
+  if (v.gain !== 1 || v.pan !== 0) {
+    const gain = ctx.createGain();
+    gain.gain.value = v.gain;
+    src.connect(gain);
+    const pan = ctx.createStereoPanner?.();
+    if (pan) {
+      pan.pan.value = v.pan;
+      gain.connect(pan).connect(out);
+    } else gain.connect(out);
+    v.route = () => { gain.disconnect(); pan?.disconnect(); };
+  } else src.connect(out);
+  src.onended = () => {
+    if (v.src !== src) return;
+    src.disconnect();
+    v.src = null;
+    v.route?.();
+    v.route = null;
+  };
   v.src = src;
   setRate(v);
   src.start();
@@ -237,7 +292,7 @@ function run(v) {
       case 8: v.slide = null; break;
       case 9: v.vib = null; v.vibOff = 0; setRate(v); break;
       case 10: free(v); return;                                  // end
-      case 11: playSfx(a, { bank: v.bank }); break;              // sound
+      case 11: playSfx(a, { bank: v.bank, pan: v.pan, gain: v.gain }); break;              // sound
       case 18: v.jitter = { mask: a, every: b, count: b }; break;
       case 19: v.jitter = null; v.jitterOff = 0; setRate(v); break;
       default: break;                                            // pan, nop, skip
