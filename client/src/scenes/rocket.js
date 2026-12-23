@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PROP_ANIMS, PROP_FRAME_INFO, applyPropFrame } from '../entities/props';
 import { COL } from './blockKinds';
-import { playSfx } from '../audio/sfx';
+import { playWorldSfx } from '../audio/sfx';
 
 /**
  * The rocket levels (0L 2D 5L 9L): the crawler-transporter that stacks an
@@ -500,7 +500,7 @@ export default class Rocket {
       }
     }
     const moving = f.forks !== f.forksWas;
-    if (moving && !f.moving) playSfx(FORKS_SFX);
+    if (moving && !f.moving) playWorldSfx(FORKS_SFX, this._scene.cameras.main, f.x, f.y);
     f.moving = moving;
     const lowering = f.forks > f.forksWas;
     f.forksWas = f.forks;

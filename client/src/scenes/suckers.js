@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { PROP_ANIMS, applyPropFrame } from '../entities/props';
-import { playSfx, SFX } from '../audio/sfx';
+import { playWorldSfx, SFX } from '../audio/sfx';
 
 /**
  * Suckers — `.OB` class 22 (constructor VA 0x18fba, template 0x96de0). See
@@ -42,6 +42,7 @@ export default class Suckers {
    * @param {import('./looseObjects').default} loose
    */
   constructor(scene, placed, loose) {
+    this._camera = scene.cameras.main;
     this._loose = loose;
     this._acc = 0;
     this.all = placed.map((p) => {
@@ -82,8 +83,8 @@ export default class Suckers {
       s.count = ARMED;
       s.wait = ARMED_STEP;
       s.table = null;
-      playSfx(SFX.SUCKER_CATCH);   // sucker_base_state, the hit flag
-      playSfx(SFX.SUCKER_ARMED);
+      playWorldSfx(SFX.SUCKER_CATCH, this._camera, s.base.x, s.base.y);   // sucker_base_state, the hit flag
+      playWorldSfx(SFX.SUCKER_ARMED, this._camera, s.base.x, s.base.y);
       if (armed) armed(s);
     });
   }
@@ -99,7 +100,7 @@ export default class Suckers {
     if (!s) return null;
     s.table = SINK;
     s.t = 0;
-    playSfx(SFX.SUCKER_CATCH);     // sucker_catch_outcome
+    playWorldSfx(SFX.SUCKER_CATCH, this._camera, s.base.x, s.base.y);     // sucker_catch_outcome
     return s;
   }
 
@@ -154,7 +155,7 @@ export default class Suckers {
     if (down && !s.wasDown && s.state === 'idle') {
       s.table = WOBBLE;
       s.t = 0;
-      playSfx(SFX.SUCKER_WOBBLE);
+      playWorldSfx(SFX.SUCKER_WOBBLE, this._camera, s.base.x, s.base.y);
     }
     s.wasDown = down;
 
@@ -195,11 +196,11 @@ export default class Suckers {
       s.rider = null;
       s.state = 'throwing';
       s.table = SPRING;
-      playSfx(SFX.SUCKER_THROW);
+      playWorldSfx(SFX.SUCKER_THROW, this._camera, s.base.x, s.base.y);
     } else {
       s.state = 'hopping';
       s.table = HOP;
-      playSfx(SFX.SUCKER_HOP);
+      playWorldSfx(SFX.SUCKER_HOP, this._camera, s.base.x, s.base.y);
     }
     s.t = 0;
   }

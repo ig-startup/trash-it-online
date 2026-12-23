@@ -535,7 +535,7 @@ export default class GameScene extends Phaser.Scene {
         },
         impact: (h, hit) => {
           // a cannonball coming down (cannonball_flying, VA 0x20ccf)
-          if (h.kind === 'ball' && !hit.side) playSfx(SFX.BALL_LANDS);
+          if (h.kind === 'ball' && !hit.side) playWorldSfx(SFX.BALL_LANDS, this.cameras.main, h.sprite.x, h.sprite.y);
           // a weight landing presses what is under it (lead_lands_on, VA 0x1ea81)
           if (h.kind === 'lead' && !hit.side && this._buttons) {
             this._setOptions(this._buttons.hit(h.sprite.getBounds()));
@@ -671,7 +671,7 @@ export default class GameScene extends Phaser.Scene {
             this._applyForce(e, level.tommyStrike, 0, undefined, { down: false, up: true });
           }
           puff(x, y);
-          playSfx(BLOW_BY_MATERIAL[e.mat] || BLOW_BY_MATERIAL[0]);
+          playWorldSfx(BLOW_BY_MATERIAL[e.mat] || BLOW_BY_MATERIAL[0], this.cameras.main, x, y);
         },
       })
       : null;
@@ -1535,7 +1535,7 @@ export default class GameScene extends Phaser.Scene {
       if (d.lit || d.litBy !== 'hammer' || !d.sprite.active) return;
       if (Phaser.Geom.Intersects.RectangleToRectangle(reach, d.sprite.getBounds())) {
         d.lit = this.time.now + FUSE_MS;
-        playSfx(SFX.DYNA_STRUCK);   // dyna_hammer_state
+        playWorldSfx(SFX.DYNA_STRUCK, this.cameras.main, d.sprite.x, d.sprite.y);   // dyna_hammer_state
       }
     });
   }
@@ -1637,7 +1637,7 @@ export default class GameScene extends Phaser.Scene {
       const box = d.sprite.getBounds();
       if (bodies.some((b) => Phaser.Geom.Intersects.RectangleToRectangle(b, box))) {
         d.lit = time + FUSE_MS;
-        playSfx(SFX.DYNA_LIT);      // dyna_touched_outcome
+        playWorldSfx(SFX.DYNA_LIT, this.cameras.main, d.sprite.x, d.sprite.y);      // dyna_touched_outcome
       }
     });
     for (let i = this._dynamite.length - 1; i >= 0; i -= 1) {
@@ -1891,7 +1891,10 @@ export default class GameScene extends Phaser.Scene {
   _landed(hit, hitter, force) {
     // what it came down on sounds of its material (group_landed, table 0x9ff14)
     const on = hit || hitter;
-    if (on) playSfx(LAND_BY_MATERIAL[on.mat] || LAND_BY_MATERIAL[0], { delay: Math.floor(Math.random() * 4) });
+    if (on) {
+      playWorldSfx(LAND_BY_MATERIAL[on.mat] || LAND_BY_MATERIAL[0],
+        this.cameras.main, on.rect.x, on.rect.y, { delay: Math.floor(Math.random() * 4) });
+    }
     if (force > 0) {
       // `hit` is null when it came down on the floor
       if (hit) this._applyForce(hit, force, 0, undefined, { down: true, up: false });
@@ -2012,7 +2015,7 @@ export default class GameScene extends Phaser.Scene {
   _releaseBell(sound = SFX.BELL_FREED_PCT) {
     this._bell.release();
     this._camTrack(this._bell, CAM_TICKS.bellFree);
-    playSfx(sound);   // bell_wait_percent 0x8f, bell_wait_option_800 0x82
+    playWorldSfx(sound, this.cameras.main, this._bell.x, this._bell.y);   // bell_wait_percent 0x8f, bell_wait_option_800 0x82
     this._flashBonus('КОЛОКОЛЬЧИК!');
   }
 
