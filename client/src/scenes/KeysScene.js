@@ -30,7 +30,7 @@ export default class KeysScene extends Phaser.Scene {
       fontSize: '36px', fontStyle: 'bold', color: '#ffffff', stroke: '#ff4444', strokeThickness: 4,
     }).setOrigin(0.5);
     this.add.text(cx, 110,
-      'КН 1 — молоток из каски и обратно (с ↑ — пылесос)\nКН 2 — прыжок, с молотком — удар', {
+      'КН 1 — молоток из каски и обратно (с ↑ — пылесос)\nКН 2 — прыжок, с молотком — удар\nГеймпад в локальной игре: крестовина или левый стик, A — КН 1, B — КН 2', {
         fontSize: '15px', color: '#aaaaaa', align: 'center', lineSpacing: 4,
       }).setOrigin(0.5);
 
