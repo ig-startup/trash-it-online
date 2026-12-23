@@ -691,7 +691,7 @@ export default class GameScene extends Phaser.Scene {
         floor: (x, from, to) => (to >= bottom ? bottom : floorUnder(blockAt, x, from, to)),
         credit: () => {
           this._gits.collected += 1;
-          this._timmyText.setText(`ТИММИ ${this._gits.collected}`);
+          this._timmyText.setText(String(this._gits.collected));
           if (this._bellBins > 0) {
             this._bellBins -= 1;
             if (this._bellBins === 0) this._releaseBell(SFX.BELL_FREED_BINS);
@@ -769,7 +769,7 @@ export default class GameScene extends Phaser.Scene {
       }
       this._gits.collected -= n;
       this._gits.collectedBy.set(player, own - n);
-      this._timmyText.setText(`ТИММИ ${this._gits.collected}`);
+      this._timmyText.setText(String(this._gits.collected));
     }));
 
     // ── UFOs ──────────────────────────────────────────────────────────────
@@ -913,19 +913,17 @@ export default class GameScene extends Phaser.Scene {
     this._panelRubble = 0;
     this._lifeFlash = 0;
     this._lifeAcc = 0;
-    this._rubbleText = this._hud(this.add.text(784, panelTop + 40, `МУСОР ${this._panelRubble}`, {
-      fontSize: '16px',
-      fill: '#ffcc33',
-      stroke: '#000000',
-      strokeThickness: 3,
-    }).setOrigin(1, 0).setDepth(10));
-    /** Timmies hoovered up (the player's +0x64, VA 0x1a036). */
-    this._timmyText = this._hud(this.add.text(784, panelTop + 60, 'ТИММИ 0', {
-      fontSize: '16px',
-      fill: '#ffcc33',
-      stroke: '#000000',
-      strokeThickness: 3,
-    }).setOrigin(1, 0).setDepth(10));
+    const counterY = panelTop + 40;
+    const counters = [['МУСОР', 660], ['ТИММИ', 744]].map(([label, x]) => {
+      this._hud(this.add.rectangle(x, counterY + 19, 76, 46, 0x20243a).setDepth(9));
+      this._hud(this.add.text(x, counterY, label, {
+        fontSize: '12px', color: '#b8bfd5',
+      }).setOrigin(0.5, 0).setDepth(10));
+      return this._hud(this.add.text(x, counterY + 15, '0', {
+        fontFamily: 'monospace', fontSize: '20px', color: '#ffcc66',
+      }).setOrigin(0.5, 0).setDepth(10));
+    });
+    [this._rubbleText, this._timmyText] = counters;
     /** How much is trashed, while a bell waits for it — under the clock. */
     this._trashText = this._hud(this.add.text(400, panelTop + 52, '', {
       fontSize: '16px',
@@ -933,6 +931,14 @@ export default class GameScene extends Phaser.Scene {
       stroke: '#000000',
       strokeThickness: 3,
     }).setOrigin(0.5, 0).setDepth(10));
+    this._bonusStatus = this._hud(this.add.text(this.scale.width / 2, panelTop + 78, '', {
+      fontSize: '14px',
+      color: '#bdf8e8',
+    }).setOrigin(0.5, 0).setDepth(10));
+    this._trashTrack = this._hud(this.add.rectangle(400, panelTop + 73, 128, 4, 0x343b55)
+      .setDepth(10).setVisible(false));
+    this._trashFill = this._hud(this.add.rectangle(336, panelTop + 73, 128, 4, 0xffcc66)
+      .setOrigin(0, 0.5).setDepth(11).setVisible(false));
     this._showTrash();
     this._showBins();
 
@@ -986,7 +992,12 @@ export default class GameScene extends Phaser.Scene {
       this._flashBonus(`ТАЙ-БРЕЙК: ${this._active.map((id) => this._nameOf(id)).join(' и ')}`);
     }
     if (this._arcade) {
-      this._flashBonus(missionText(this._arcade.entry.mission), 3500);
+      this._hud(this.add.text(this.scale.width / 2, 12, missionText(this._arcade.entry.mission), {
+        fontSize: '14px',
+        color: '#ffffff',
+        backgroundColor: '#182435',
+        padding: { x: 10, y: 5 },
+      }).setOrigin(0.5, 0).setDepth(10));
     }
 
     // Esc pauses a game played at this keyboard (PauseScene.js).
@@ -1044,6 +1055,10 @@ export default class GameScene extends Phaser.Scene {
     const ticks = (delta * 60) / 1000;
     this._superHoover = Math.max(0, this._superHoover - ticks);
     this._doublePoints = Math.max(0, this._doublePoints - ticks);
+    this._bonusStatus.setText([
+      this._doublePoints > 0 && `ДВОЙНЫЕ ОЧКИ · ${Math.ceil(this._doublePoints / 60)} с`,
+      this._superHoover > 0 && `СУПЕРПЫЛЕСОС · ${Math.ceil(this._superHoover / 60)} с`,
+    ].filter(Boolean).join('     '));
     const hoovers = [];
     live.forEach(({ player }) => {
       let box = player.hooverBox;
@@ -1062,7 +1077,7 @@ export default class GameScene extends Phaser.Scene {
     if (taken) {
       this._rubbleTaken += taken;
       this._panelRubble += taken;
-      this._rubbleText.setText(`МУСОР ${this._panelRubble}`);
+      this._rubbleText.setText(String(this._panelRubble));
     }
     for (this._lifeAcc += ticks; this._lifeAcc >= 1; this._lifeAcc -= 1) this._lifeTick();
 
@@ -1104,7 +1119,7 @@ export default class GameScene extends Phaser.Scene {
     if (this._flags) this._flags.update(delta);
     if (this._gits) {
       const got = this._gits.update(delta, hoovers);
-      if (got) this._timmyText.setText(`ТИММИ ${this._gits.collected}`);
+      if (got) this._timmyText.setText(String(this._gits.collected));
     }
     if (this._seesaws) this._seesaws.update(stillIn.map((j) => j.player), this._seesawHooks);
 
@@ -1153,9 +1168,7 @@ export default class GameScene extends Phaser.Scene {
     const mins = Math.floor(timeLeft / 60);
     const secs = timeLeft % 60;
     this.timerText.setText(`${mins}:${secs.toString().padStart(2, '0')}`);
-    if (timeLeft < 20) {
-      this.timerText.setStyle({ fill: timeLeft % 2 ? '#ff4444' : '#ffffff', stroke: '#000000', strokeThickness: 4 });
-    }
+    this.timerText.setColor(timeLeft < 20 && timeLeft % 2 ? '#ff4444' : '#ffffff');
   }
 
   /** The clock run here, when no server does: down a second a second. */
@@ -1951,11 +1964,15 @@ export default class GameScene extends Phaser.Scene {
     const pct = this._trashPercent();
     if (pct >= this._bellTrash) {
       this._bellTrash = 0;
-      this._trashText.setText('');
+      this._trashTrack.setVisible(false);
+      this._trashFill.setVisible(false);
+      this._showBins();
       this._releaseBell();
       return;
     }
-    this._trashText.setText(`РАЗНЕСИ ${this._bellTrash}%: ${pct}%`);
+    this._trashText.setText(`СНОС ${pct}% / ${this._bellTrash}%`);
+    this._trashTrack.setVisible(true);
+    this._trashFill.setVisible(pct > 0).setScale(pct / this._bellTrash, 1);
   }
 
   /** 8K's "collect the timmies": how many the bin still wants. */
@@ -2125,7 +2142,7 @@ export default class GameScene extends Phaser.Scene {
     this._rubbleText.setVisible(this._lifeFlash === 0 || (this._lifeFlash & 4) === 0);
     if (this._lifeFlash !== 1) return;
     this._panelRubble -= 10000;
-    this._rubbleText.setText(`МУСОР ${this._panelRubble}`);
+    this._rubbleText.setText(String(this._panelRubble));
     this._story.score -= 10000;
     this._story.lives += 1;
     this._modeLabelText.setText(this._modeLabel());
