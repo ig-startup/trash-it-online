@@ -4,7 +4,7 @@ import {
   PLAYER_WIDTH, BODY_WIDTH, CANVAS_WIDTH, FULL_HEIGHT, CROUCH_HEIGHT,
 } from './jackMetrics';
 import {
-  JACK_FRAME_INFO, JACK_SCALE, hasRealJackFrames, jackAnims, variantForColor,
+  JACK_FRAME_INFO, JACK_SCALE, hasRealJackFrames, jackAnims, variantForColor, xbrzAtlasKey,
 } from './jackSprites';
 
 export { PLAYER_WIDTH, BODY_WIDTH, CANVAS_WIDTH, FULL_HEIGHT, CROUCH_HEIGHT };
@@ -194,14 +194,16 @@ export function applyJackFrame(obj, key, force = false) {
   // Real frames come from a packed atlas and are named `<atlas>|<frame>`;
   // the hand-drawn fallback keys are plain texture names.
   const bar = key.indexOf('|');
-  const texture = bar > 0 ? key.slice(0, bar) : key;
   const frame = bar > 0 ? key.slice(bar + 1) : undefined;
+  const baseTexture = bar > 0 ? key.slice(0, bar) : key;
+  const enhancedTexture = xbrzAtlasKey(baseTexture);
+  const info = JACK_FRAME_INFO[key];
+  const texture = info && obj.scene.textures.exists(enhancedTexture) ? enhancedTexture : baseTexture;
   if (!force && obj.texture?.key === texture
       && (frame === undefined || obj.frame?.name === frame)) return;
   if (frame === undefined) obj.setTexture(texture);
   else obj.setTexture(texture, frame);
 
-  const info = JACK_FRAME_INFO[key];
   if (info) {
     obj.setOrigin(info.ax / info.w, info.ay / info.h);
     obj.setDisplaySize(info.w * JACK_SCALE, info.h * JACK_SCALE);

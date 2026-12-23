@@ -30,6 +30,7 @@ export const JACK_POSES = Object.keys(manifest.anims);
  */
 const atlasKey = (variant) => `jack_${variant}`;
 const textureKey = (variant, frameName) => `${atlasKey(variant)}|${frameName}`;
+export const xbrzAtlasKey = (key) => `${key}_xbrz`;
 
 /**
  * Picks the colour variant whose overalls match a player's colour, falling
@@ -65,6 +66,7 @@ export const JACK_FRAME_INFO = {};
 Object.keys(manifest.variants).forEach((variant) => {
   Object.entries(manifest.frames).forEach(([name, info]) => {
     JACK_FRAME_INFO[textureKey(variant, name)] = info;
+    JACK_FRAME_INFO[`${xbrzAtlasKey(atlasKey(variant))}|${name}`] = info;
   });
 });
 
@@ -77,10 +79,25 @@ export function hasRealJackFrames(scene) {
  * Queues one packed atlas per colour for loading.
  * Call from a Scene's preload().
  * @param {Phaser.Scene} scene
+ * @param {string[]} [colors] Local player colors whose xBRZ atlases are needed.
  */
-export function preloadRealJackFrames(scene) {
+export function preloadRealJackFrames(scene, colors) {
   Object.entries(manifest.atlases).forEach(([variant, files]) => {
     const key = atlasKey(variant);
     if (!scene.textures.exists(key)) scene.load.atlas(key, files.image, files.data);
   });
+
+  // The preview uses up to 25 MiB per color on the GPU. In local play,
+  // load only the colors that are present. Online players can join later.
+  if (new URLSearchParams(window.location.search).get('jack') !== 'xbrz'
+      || (scene.game.renderer?.getMaxTextureSize?.() ?? 0) < 4096) return;
+
+  const variants = colors ? new Set(colors.map(variantForColor)) : Object.keys(manifest.variants);
+  for (const variant of variants) {
+    const key = xbrzAtlasKey(atlasKey(variant));
+    if (!scene.textures.exists(key)) {
+      const path = `sprites/jack/xbrz/${variant}`;
+      scene.load.atlas(key, `${path}.webp`, `${path}.json`);
+    }
+  }
 }

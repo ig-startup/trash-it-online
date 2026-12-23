@@ -165,7 +165,9 @@ export default class GameScene extends Phaser.Scene {
   }
 
   preload() {
-    preloadRealJackFrames(this);
+    preloadRealJackFrames(this, this._local
+      ? this._players.map((player) => player.color || PLAYER_COLORS[0])
+      : undefined);
     preloadProps(this);
     // Every Jack swings the same hammer: a battle level names its own
     // (the guitar in a tie-break); the story starts on the sledge v1.
@@ -2395,8 +2397,9 @@ export default class GameScene extends Phaser.Scene {
 
       let rp = this.remotePlayers.get(playerId);
       if (!rp) {
-        // Unknown player appeared — create on the fly
-        const color = PLAYER_COLORS[this.remotePlayers.size % PLAYER_COLORS.length];
+        // The first movement packet can arrive before a remote sprite exists.
+        const player = this._players.find((p) => p.id === playerId);
+        const color = player?.color || PLAYER_COLORS[this.remotePlayers.size % PLAYER_COLORS.length];
         rp = new RemotePlayer(this, x, y, color, playerId, playerId);
         this.remotePlayers.set(playerId, rp);
       }
