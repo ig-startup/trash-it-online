@@ -27,7 +27,7 @@ import Popups from './popups';
 import Bell from './bell';
 import Buttons from './buttons';
 import Rocket from './rocket';
-import { playSfx, stopAllSfx, SFX, BLOW_BY_MATERIAL, LAND_BY_MATERIAL } from '../audio/sfx';
+import { playSfx, playWorldSfx, startMotor, stopAllSfx, SFX, BLOW_BY_MATERIAL, LAND_BY_MATERIAL } from '../audio/sfx';
 import BonusRound, { preloadBonusRound } from './bonusRound';
 import TimmyBins from './timmyBins';
 import Flags from './flags';
@@ -237,18 +237,12 @@ export default class GameScene extends Phaser.Scene {
     const streetRight = level.ground ? level.ground.x + level.ground.width : levelWidth;
 
     // ── Background ────────────────────────────────────────────────────────────
-    // The original's backdrop (docs/re/formats/scn.md): the street is the
-    // horizon; above it `.SCN` texture 1 stands upright, bottom row on the
-    // street (VA 0x1c895), carried on to the top when `.SDE` word 3 says so
-    // and filled with its top-left pixel's colour otherwise (0x6d2ab); below
-    // it texture 0 is the ground (VA 0x18f74). The original draws both in
-    // perspective from the camera's depth, which the clone does not model,
-    // so here they are flat, at their own scale. Everything runs well past
-    // the level, for the camera draws back to keep every player in view.
+    // The background scrolls more slowly than the playable ground.
     const groundY = level.ground ? level.ground.y : levelHeight;
     const left = streetLeft - BACKDROP_PAD;
     const width = streetRight - streetLeft + BACKDROP_PAD * 2;
     const top = -BACKDROP_PAD * 2;
+    this._backdrop = null;
     if (level.background && this.textures.exists(this._bgKey(level))) {
       const src = this.textures.get(this._bgKey(level)).getSourceImage();
       const x0 = Math.floor(left / src.width) * src.width;
@@ -260,7 +254,7 @@ export default class GameScene extends Phaser.Scene {
         this.add.rectangle(left, top, width, y0 - top, level.backdrop.fill)
           .setOrigin(0, 0).setDepth(-10);
       }
-      this.add.tileSprite(x0, y0, w, groundY - y0, this._bgKey(level))
+      this._backdrop = this.add.tileSprite(x0, y0, w, groundY - y0, this._bgKey(level))
         .setOrigin(0, 0).setDepth(-10);
       if (level.floor && this.textures.exists(this._floorKey(level))) {
         const fsrc = this.textures.get(this._floorKey(level)).getSourceImage();
@@ -931,6 +925,14 @@ export default class GameScene extends Phaser.Scene {
       stroke: '#000000',
       strokeThickness: 3,
     }).setOrigin(0.5, 0).setDepth(10));
+    this._motors = new Map();
+    if (this._rocket) {
+      this._gearText = this._hud(this.add.text(16, 16, '', {
+        fontSize: '14px', color: '#ffffff', backgroundColor: '#182435',
+        padding: { x: 8, y: 5 },
+      }).setDepth(10).setVisible(false));
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this._stopMotors());
+    }
     this._bonusStatus = this._hud(this.add.text(this.scale.width / 2, panelTop + 78, '', {
       fontSize: '14px',
       color: '#bdf8e8',
@@ -1357,6 +1359,7 @@ export default class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setZoom(this.scale.width / this._cam.width);
     cam.centerOn(x, this._cam.y);
+    if (this._backdrop) this._backdrop.tilePositionX = -x * 0.35;
   }
 
   /**
@@ -1503,7 +1506,8 @@ export default class GameScene extends Phaser.Scene {
         const hit = blocks.find((e) => e.rect.active && e.rect.getBounds().contains(c.x, c.y));
         if (!hit) continue;
         // each struck cell sounds of its block's material, a tick apart (VA 0x1fb6e)
-        playSfx(BLOW_BY_MATERIAL[hit.mat] || BLOW_BY_MATERIAL[0], { delay: left & 7 });
+        playWorldSfx(BLOW_BY_MATERIAL[hit.mat] || BLOW_BY_MATERIAL[0],
+          this.cameras.main, c.x, c.y, { delay: left & 7 });
         this._applyForce(hit, force, 0, { tally: new Map(), visits: 0, mask: stats.mask });
         left -= 1;
       }
@@ -1600,6 +1604,28 @@ export default class GameScene extends Phaser.Scene {
         left: pad.left.isDown, right: pad.right.isDown, up: pad.up.isDown, down: pad.down.isDown, shift,
       };
     });
+    const driven = this._over ? [] : this._rocket.forklifts.filter((f) => live.some((j) => j.player === f.driver));
+    const gears = driven.map((f) => {
+      if (!this._motors.has(f)) {
+        const motor = startMotor();
+        if (motor) this._motors.set(f, motor);
+      }
+      this._motors.get(f)?.rev(f.rpm || 0);
+      if (live.length === 1) return `ПЕРЕДАЧА ${f.gear + 1}`;
+      const driver = live.find((j) => j.player === f.driver);
+      return `${driver.data.name || driver.data.id} · ПЕРЕДАЧА ${f.gear + 1}`;
+    });
+    this._motors.forEach((motor, f) => {
+      if (driven.includes(f)) return;
+      motor.stop();
+      this._motors.delete(f);
+    });
+    this._gearText.setText(gears.join('   ')).setVisible(gears.length > 0);
+  }
+
+  _stopMotors() {
+    this._motors.forEach((motor) => motor.stop());
+    this._motors.clear();
   }
 
   /** Burns the lit fuses and sets off the ones that run out. */
@@ -1643,7 +1669,7 @@ export default class GameScene extends Phaser.Scene {
       force = BLAST_FORCE, mask = BLAST_RUBBLE_MASK, spreadX = BLAST_SPREAD, spreadY = BLAST_SPREAD,
       shockAt = { x, y },
     } = opts;
-    playSfx(SFX.DYNA_BOOM);       // dyna_explode
+    playWorldSfx(SFX.DYNA_BOOM, this.cameras.main, x, y);
     if (hasProps(this)) {
       const boom = this.add.image(x, y, PROP_ANIMS.blast[0]).setDepth(6);
       applyPropFrame(boom, PROP_ANIMS.blast[0]);
@@ -2033,7 +2059,8 @@ export default class GameScene extends Phaser.Scene {
       if (!j) return;
       this._bell.ring();
       // every ring, and the last one — the level over — its own (VA 0x34255, 0x342a4)
-      playSfx(this._liveJacks().length > 1 ? SFX.BELL_RUNG : SFX.BELL_LAST);
+      playWorldSfx(this._liveJacks().length > 1 ? SFX.BELL_RUNG : SFX.BELL_LAST,
+        this.cameras.main, this._bell.x, this._bell.y);
       this._rung.push(j);
       // the camera to the bell: a while, or — the last ring — for itself alone
       const last = this._liveJacks().length === 1;
@@ -2070,10 +2097,10 @@ export default class GameScene extends Phaser.Scene {
         ? this._rung.map((k, i) => `${i + 1}. ${this._nameOf(k.data.id)}`).join('\n')
         : 'Колокольчик твой';
       if (this._story) {
-        this.showResultOverlay('УРОВЕНЬ ПРОЙДЕН', order, { then: () => this._backToMap('won') });
+        this.showResultOverlay('УРОВЕНЬ ПРОЙДЕН', order, { won: true, then: () => this._backToMap('won') });
         return;
       }
-      this.showResultOverlay('УРОВЕНЬ ПРОЙДЕН', order, { nextLevel: nextLevelId(this._levelId) });
+      this.showResultOverlay('УРОВЕНЬ ПРОЙДЕН', order, { won: true, nextLevel: nextLevelId(this._levelId) });
     });
   }
 
@@ -2083,16 +2110,17 @@ export default class GameScene extends Phaser.Scene {
     this._over = true;
     this._jacks.forEach((j) => { if (!j.rang) this._leaveLevel(j); });
     if (this._story) {
-      this.showResultOverlay('БОНУС ПРОЙДЕН', '', { then: () => this._backToMap('won') });
+      this.showResultOverlay('БОНУС ПРОЙДЕН', '', { won: true, then: () => this._backToMap('won') });
       return;
     }
-    this.showResultOverlay('БОНУС ПРОЙДЕН', '', { nextLevel: nextLevelId(this._levelId) });
+    this.showResultOverlay('БОНУС ПРОЙДЕН', '', { won: true, nextLevel: nextLevelId(this._levelId) });
   }
 
   /** Esc: the game stops under the pause menu (pause_game 0x1007c). */
   _pause() {
     if (this._over || this._quitting) return;
     this.scene.pause();
+    this._stopMotors();
     pauseMusic();
     // the story's and the arcade's menu has quit level, battle's not
     // (pause_hud 0x1aaa8 tests option 0x10000000 only); the coop is the clone's
@@ -2252,6 +2280,7 @@ export default class GameScene extends Phaser.Scene {
    *   server's `game_started` gets there first; this is the offline path.
    */
   showResultOverlay(title, subtitle, options = {}) {
+    this._stopMotors();
     const { width, height } = this.scale;
     const cx = width / 2;
     const cy = height / 2;
@@ -2267,6 +2296,13 @@ export default class GameScene extends Phaser.Scene {
     // Semi-transparent black background
     keep(this._hud(this.add.rectangle(cx, cy, width, height, 0x000000, 0.75)
       .setDepth(100)));
+
+    if (options.won && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const streaks = [-1, 1].map((side) => keep(this._hud(
+        this.add.rectangle(cx, cy + side * 94, 8, 3, 0xffcb72).setDepth(101),
+      )));
+      this.tweens.add({ targets: streaks, scaleX: 48, alpha: 0, duration: 650, ease: 'Cubic.easeOut' });
+    }
 
     // Title text
     keep(this._hud(this.add.text(cx, cy - 60, title, {
