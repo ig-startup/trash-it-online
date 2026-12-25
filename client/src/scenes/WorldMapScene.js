@@ -1,3 +1,4 @@
+import { WIDTH, HEIGHT, DENSITY, layoutCamera } from '../display';
 /**
  * The story's world map — F.EXE's level-select screen (see
  * docs/re/front/world-map.md). Jack walks the paths of the world's LVSPAT
@@ -205,7 +206,7 @@ export default class WorldMapScene extends Phaser.Scene {
     this.cameras.main.setViewport(vx, vy, vw, vh).setZoom(zoom);
     this._panelCam = this.cameras.add(vx, vy, vw, vh).setZoom(zoom)
       .centerOn(PANEL_AT + VIEW_W / 2, VIEW_H / 2);
-    this._textCam = this.cameras.add(0, 0, this.scale.width, this.scale.height);
+    this._textCam = layoutCamera(this.cameras.add());
     this.add.image(0, 0, bgKey).setOrigin(0, 0);
 
     // Jack's sheet: eight standing poses, then eight walks of sixteen.
@@ -286,8 +287,8 @@ export default class WorldMapScene extends Phaser.Scene {
 
     // The clone's own lines, in the margins around the screen.
     const ui = { fontSize: '14px', color: '#ffffff', stroke: '#000000', strokeThickness: 3 };
-    this._title = this.add.text(8, Math.max(4, vy / 2 - 9), '', { ...ui, fontSize: '16px', color: '#ffff66' });
-    this._msg = this.add.text(this.scale.width / 2, this.scale.height - Math.max(12, vy / 2), note, ui).setOrigin(0.5);
+    this._title = this.add.text(8, Math.max(4, vy / (2 * DENSITY) - 9), '', { ...ui, fontSize: '16px', color: '#ffff66' });
+    this._msg = this.add.text(WIDTH / 2, HEIGHT - Math.max(12, vy / (2 * DENSITY)), note, ui).setOrigin(0.5);
     const texts = [this._title, this._msg];
     texts.forEach((t) => t.setDepth(3000));
     const world = this.children.list.filter((o) => !panelObjs.includes(o) && !texts.includes(o));
@@ -763,7 +764,7 @@ export default class WorldMapScene extends Phaser.Scene {
 
   /** A line across the screen, then back to the menu. */
   _bigText(text) {
-    this.add.text(this.scale.width / 2, this.scale.height / 2, text, {
+    this.add.text(WIDTH / 2, HEIGHT / 2, text, {
       fontSize: '40px', color: '#ff4444', stroke: '#000000', strokeThickness: 5,
     }).setOrigin(0.5);
     this.time.delayedCall(3000, () => this.scene.start('MenuScene'));

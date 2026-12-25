@@ -1,3 +1,4 @@
+import { WIDTH, HEIGHT, layoutCamera } from '../display';
 /**
  * "Continue?" — what a lost story level asks before the map comes back
  * (F.EXE continue_screen 0x1590e, see docs/re/front/continue.md). Five
@@ -227,9 +228,9 @@ export default class ContinueScene extends Phaser.Scene {
     }
     // no: the game is over (0x12654, state 0xf)
     this.cameras.main.resetFX();
-    this.cameras.main.setZoom(1).centerOn(this.scale.width / 2, this.scale.height / 2);
+    layoutCamera(this.cameras.main);
     this.children.removeAll(true);
-    this.add.text(this.scale.width / 2, this.scale.height / 2, 'ИГРА ОКОНЧЕНА', {
+    this.add.text(WIDTH / 2, HEIGHT / 2, 'ИГРА ОКОНЧЕНА', {
       fontSize: '40px', color: '#ff4444', stroke: '#000000', strokeThickness: 5,
     }).setOrigin(0.5);
     this.time.delayedCall(3000, () => this.scene.start('MenuScene'));

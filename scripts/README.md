@@ -16,14 +16,14 @@ game, used under the user's written permission from Atari) and write into
 | `extract_sprite.py` | Older tool: cuts a sprite out of a screenshot with a flood fill. Superseded by the decoders, kept for screenshots of things we have no sprite file for. |
 | `formats/` | The decoders themselves, plus notes on every file format — see `docs/re/INDEX.md`. |
 
-After changing Jack's original atlases, regenerate the optional xBRZ preview:
+After changing Jack's original atlases, regenerate the xBRZ atlases:
 
 ```sh
 npm --prefix scripts/jack-xbrz ci
 npm --prefix scripts/jack-xbrz run export
 ```
 
-Open the client with `?jack=xbrz` to try the enhanced sprites in a match.
+The game uses xBRZ by default. Open the client with `?jack=classic` to compare against the original Jack frames.
 
 All three exporters are safe to re-run; they overwrite what they produced.
 Each writes its manifest next to the PNGs, so the client always loads a

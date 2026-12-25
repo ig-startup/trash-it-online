@@ -87,9 +87,9 @@ export function preloadRealJackFrames(scene, colors) {
     if (!scene.textures.exists(key)) scene.load.atlas(key, files.image, files.data);
   });
 
-  // The preview uses up to 25 MiB per color on the GPU. In local play,
+  // The enhanced atlas uses up to 25 MiB per color on the GPU. In local play,
   // load only the colors that are present. Online players can join later.
-  if (new URLSearchParams(window.location.search).get('jack') !== 'xbrz'
+  if (new URLSearchParams(window.location.search).get('jack') === 'classic'
       || (scene.game.renderer?.getMaxTextureSize?.() ?? 0) < 4096) return;
 
   const variants = colors ? new Set(colors.map(variantForColor)) : Object.keys(manifest.variants);
