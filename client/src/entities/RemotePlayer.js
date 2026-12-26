@@ -96,11 +96,15 @@ export default class RemotePlayer extends Phaser.GameObjects.Image {
       this._show('pushStand');
     } else if (this._remoteState === 'topOut' || this._remoteState === 'stepOn') {
       this._show('topOut', 6);
+    } else if (this._remoteState === 'hammerStand') {
+      this._show('standHammer');
     } else if (this._remoteState === 'fall') {
-      this._show('fall');
+      this._show('idle');
     } else if (this._remoteState === 'rise') {
       this._show('run', 4);
     } else if (this._remoteState === 'land') {
+      // Finish the vertical interpolation before showing the ground impact.
+      this.y = this.targetY;
       this._show('land');
     } else if (this._remoteState === 'skid') {
       this._show('skid');
