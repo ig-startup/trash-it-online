@@ -82,7 +82,8 @@ class RoomManager {
     if (!room) return false;
     if (room.players.size >= MAX_PLAYERS) return false;
 
-    const player = this._makePlayer(socketId, playerName, room.players.size);
+    const used = new Set(Array.from(room.players.values(), (p) => p.color));
+    const player = this._makePlayer(socketId, playerName, PLAYER_COLORS.findIndex((color) => !used.has(color)));
     room.players.set(socketId, player);
     this._playerRoomMap.set(socketId, code);
     return player;
@@ -101,6 +102,8 @@ class RoomManager {
       room.players.delete(socketId);
       if (room.players.size === 0) {
         this._rooms.delete(code);
+      } else if (room.hostId === socketId) {
+        room.hostId = room.players.keys().next().value;
       }
     }
 

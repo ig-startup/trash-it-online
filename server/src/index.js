@@ -45,6 +45,7 @@ function moveOn(room) {
       if (step.over) {
         io.to(room.code).emit(EVENTS.BATTLE_OVER, { winners: step.winners, points: step.points });
         room.state = 'lobby';
+        room.players.forEach((player) => { player.ready = false; });
         console.log(`[battle_over] room=${room.code} winners=${step.winners.join(',')}`);
         return;
       }
@@ -164,6 +165,10 @@ io.on('connection', (socket) => {
       return;
     }
 
+    if (room.state !== 'lobby') {
+      socket.emit(EVENTS.JOIN_ERROR, { message: 'Матч уже начался' });
+      return;
+    }
     const player = rooms.addPlayer(code.toUpperCase(), socket.id, playerName);
     if (player === false) {
       socket.emit(EVENTS.JOIN_ERROR, { message: 'Room is full' });
@@ -186,18 +191,19 @@ io.on('connection', (socket) => {
   });
 
   // --- player_ready ---
-  socket.on(EVENTS.PLAYER_READY, () => {
+  socket.on(EVENTS.PLAYER_READY, (data) => {
     const room = rooms.getPlayerRoom(socket.id);
     if (!room) return;
 
     const player = room.players.get(socket.id);
     if (!player) return;
 
-    player.ready = true;
+    if (room.state !== 'lobby') return;
+    player.ready = data?.ready !== false;
 
     io.to(room.code).emit(EVENTS.PLAYER_READY_CHANGED, {
       playerId: socket.id,
-      ready: true,
+      ready: player.ready,
     });
 
     console.log(`[player_ready] socket=${socket.id} room=${room.code}`);
@@ -208,7 +214,7 @@ io.on('connection', (socket) => {
     const room = rooms.getPlayerRoom(socket.id);
     if (!room) return;
     if (socket.id !== room.hostId) return; // only host can start
-    if (room.state === 'playing') return;
+    if (room.state !== 'lobby' || !Array.from(room.players.values()).every((p) => p.ready)) return;
 
     // Use a minimal level descriptor; client sends full level data later
     // level_0A is converted straight from the original game's own files
@@ -269,12 +275,12 @@ io.on('connection', (socket) => {
   // --- disconnect ---
   socket.on('disconnect', () => {
     const room = rooms.getPlayerRoom(socket.id);
+    rooms.removePlayer(socket.id);
     if (room) {
-      socket.to(room.code).emit(EVENTS.PLAYER_LEFT, { playerId: socket.id });
+      socket.to(room.code).emit(EVENTS.PLAYER_LEFT, { playerId: socket.id, hostId: room.hostId });
       console.log(`[player_left] socket=${socket.id} room=${room.code}`);
     }
 
-    rooms.removePlayer(socket.id);
     // The bell may have been waiting for nobody but them.
     if (room && room.players.size > 0 && room.finishIfAllRang()) moveOn(room);
     console.log(`[disconnect] socket=${socket.id}`);

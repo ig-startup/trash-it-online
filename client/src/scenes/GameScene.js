@@ -2365,7 +2365,8 @@ export default class GameScene extends Phaser.Scene {
         } else if (toLobby) {
           timer.remove();
           this.scene.start('LobbyScene', {
-            players: this._players, mode: this._mode, hostId: this._hostId, roomCode: this._roomCode,
+            players: this._players.map((p) => ({ ...p, ready: false })),
+            mode: this._mode, hostId: this._hostId, roomCode: this._roomCode,
           });
         } else {
           timer.remove();
@@ -2417,7 +2418,9 @@ export default class GameScene extends Phaser.Scene {
       if (this._bell) this._bell.ring();
     });
 
-    sm.on(EVENTS.PLAYER_LEFT, ({ playerId } = {}) => {
+    sm.on(EVENTS.PLAYER_LEFT, ({ playerId, hostId } = {}) => {
+      this._players = this._players.filter((p) => p.id !== playerId);
+      this._hostId = hostId || this._hostId;
       const rp = this.remotePlayers.get(playerId);
       if (rp) {
         rp.destroy();
