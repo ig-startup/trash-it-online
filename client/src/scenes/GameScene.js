@@ -2243,7 +2243,7 @@ export default class GameScene extends Phaser.Scene {
     sm.sendPlayerUpdate(
       this._player.x,
       this._player.y,
-      this._player.state,
+      this._player.visibleState,
       this._player.facingLeft ? 'left' : 'right',
     );
   }
