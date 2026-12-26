@@ -25,7 +25,9 @@ npm --prefix scripts/jack-xbrz run export
 
 For a level's block atlas, run `node scripts/jack-xbrz/levels.mjs 0J` after installing the same dependencies. Add the generated WebP and JSON paths to the level's `shapeAtlas.xbrz` as `image` and `data`.
 
-The game uses xBRZ by default. Open the client with `?jack=classic` to compare against the original Jack frames.
+Run `node scripts/jack-xbrz/world.mjs` to regenerate the hammer sheets, repeating street tiles and `client/src/entities/streetTiles.json`. Identical tiles share a WebP.
+
+The game uses xBRZ by default. Open the client with `?jack=classic` to compare against the original artwork.
 
 All three exporters are safe to re-run; they overwrite what they produced.
 Each writes its manifest next to the PNGs, so the client always loads a
