@@ -7,6 +7,7 @@ const EVENTS = {
   PLAYER_READY: 'player_ready',
   START_GAME: 'start_game',
   PLAYER_UPDATE: 'player_update',
+  PING: 'game_ping',
   BELL_HIT: 'bell_hit',
   OBJECT_HIT: 'object_hit',
   TIME_BONUS: 'time_bonus',      // a clock taken: seconds onto the level's timer

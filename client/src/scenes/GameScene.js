@@ -2388,9 +2388,34 @@ export default class GameScene extends Phaser.Scene {
     const sm = SocketManager.getInstance();
     if (!this._online()) return; // offline, or everyone at this keyboard — no-op
 
+    const ping = this._hud(this.add.text(590, HEIGHT - 4, 'Пинг …', {
+      fontSize: '13px',
+      color: '#ffffff',
+    }).setOrigin(1, 1));
+    let active = true;
+    let pending = false;
+    const measure = () => {
+      if (pending) return;
+      if (!sm.socket.connected) {
+        ping.setText('Нет связи');
+        return;
+      }
+      pending = true;
+      const start = window.performance.now();
+      sm.socket.timeout(3000).emit(EVENTS.PING, (error) => {
+        pending = false;
+        if (!active) return;
+        const ms = Math.round(window.performance.now() - start);
+        ping.setText(error ? 'Нет ответа' : `Пинг ${ms} мс`);
+      });
+    };
+    measure();
+    this.time.addEvent({ delay: 1000, loop: true, callback: measure });
+
     // This scene restarts on every new level, so its handlers have to go
     // with it — otherwise each level would add another copy.
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      active = false;
       [EVENTS.PLAYER_UPDATE, EVENTS.PLAYER_JOINED, EVENTS.PLAYER_LEFT,
         EVENTS.OBJECT_DESTROYED, EVENTS.GAME_STARTED, EVENTS.LEVEL_COMPLETE, EVENTS.PLAYER_RANG,
         EVENTS.LEVEL_FAILED, EVENTS.TIMER_TICK, EVENTS.BATTLE_OVER].forEach((e) => sm.off(e));

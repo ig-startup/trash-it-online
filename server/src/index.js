@@ -132,6 +132,10 @@ app.get('*', (req, res) => {
 io.on('connection', (socket) => {
   console.log(`[connect] socket=${socket.id}`);
 
+  socket.on(EVENTS.PING, (ack) => {
+    if (typeof ack === 'function') ack();
+  });
+
   // --- create_room ---
   socket.on(EVENTS.CREATE_ROOM, ({ mode, playerName } = {}) => {
     if (!mode || !playerName) {
@@ -287,6 +291,6 @@ io.on('connection', (socket) => {
   });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, process.env.HOST, () => {
   console.log(`Server listening on port ${PORT}`);
 });
