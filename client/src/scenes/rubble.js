@@ -67,7 +67,8 @@ export default class Rubble {
     const img = src.texture && src.frame && src.texture.key !== '__DEFAULT'
       ? this._scene.add.image(b.x, b.y, src.texture.key, src.frame.name)
       : this._scene.add.rectangle(b.x, b.y, b.width, b.height, 0x8a6a4a);
-    img.setOrigin(0, 0).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH);
+    img.setOrigin(0, 0).setDisplaySize(b.width, b.height)
+      .setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH);
     const vx = (rand() & mask) / FX;
     if (column !== null) {
       // remove_object_data, rubble_mode 1: vx up to ±16 px/tick, no vy
@@ -241,7 +242,8 @@ export default class Rubble {
     if (p.sucked) {
       p.img.setDisplaySize(Math.max(1, p.w), Math.max(1, p.h));
     } else if (p.h < p.h0 && p.img.setCrop) {
-      p.img.setCrop(0, 0, p.w0, p.h);
+      // Crop in texture pixels, even when the atlas is larger than the block.
+      p.img.setCrop(0, 0, p.img.width, p.h / p.img.scaleY);
     }
   }
 
