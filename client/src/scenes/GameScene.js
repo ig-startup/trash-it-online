@@ -210,8 +210,12 @@ export default class GameScene extends Phaser.Scene {
     }
     if (level.shapeAtlas) {
       // All of a level's block artwork in one packed texture.
-      this.load.atlas(this._atlasKey(level),
-        level.shapeAtlas.image, level.shapeAtlas.data);
+      const key = this._atlasKey(level);
+      this.load.atlas(key, level.shapeAtlas.image, level.shapeAtlas.data);
+      if (level.shapeAtlas.xbrz && (this.game.renderer.getMaxTextureSize?.() ?? 0) >= 4096) {
+        const { image, data } = level.shapeAtlas.xbrz;
+        this.load.atlas(`${key}_xbrz`, image, data);
+      }
     }
   }
 
@@ -322,15 +326,18 @@ export default class GameScene extends Phaser.Scene {
     level.destructibles.forEach((d) => {
       const cx = d.x + d.width / 2;
       const cy = d.y + d.height / 2;
-      const atlasKey = this._atlasKey(level);
+      const baseKey = this._atlasKey(level);
+      const enhanced = `${baseKey}_xbrz`;
+      const atlasKey = this.textures.exists(enhanced) && this.textures.get(enhanced).has(d.shape)
+        ? enhanced : baseKey;
       const hasShape = d.shape && this.textures.exists(atlasKey)
         && this.textures.get(atlasKey).has(d.shape);
 
       let rect;
       if (hasShape) {
-        // Real block from the original: the frame is exactly the object's
-        // size, so the static body matches it without any tweaking.
         rect = this.physics.add.staticImage(cx, cy, atlasKey, d.shape);
+        // Keep the collision box in level units even with a denser atlas.
+        if (atlasKey === enhanced) rect.setDisplaySize(d.width, d.height).refreshBody();
       } else {
         rect = this.add.rectangle(cx, cy, d.width, d.height, WORLD_COLORS.rubbleBrown);
         rect.setStrokeStyle(2, WORLD_COLORS.rubbleDark);
