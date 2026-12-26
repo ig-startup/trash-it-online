@@ -5,7 +5,13 @@
  */
 import HAMMERS from '../../../shared/hammers.json';
 
+import { JACK_SCALE, useEnhancedArtwork } from './jackSprites';
+
 export { HAMMERS };
+
+export function hammerScale(scene) {
+  return useEnhancedArtwork(scene) ? JACK_SCALE / 4 : JACK_SCALE;
+}
 
 /** The sledge hammer v1: the one the story starts Jack on. */
 export const FIRST_HAMMER = 0;
@@ -23,7 +29,13 @@ export function hammerKey(hammer) {
 /** Queues a hammer's sheet, once. */
 export function preloadHammer(scene, hammer) {
   const key = hammerKey(hammer);
-  if (!scene.textures.exists(key)) scene.load.atlas(key, hammer.atlas.image, hammer.atlas.data);
+  if (scene.textures.exists(key)) return;
+  if (useEnhancedArtwork(scene)) {
+    const path = `sprites/hammers/xbrz/${hammer.sprite}`;
+    scene.load.atlas(key, `${path}.webp`, `${path}.json`);
+  } else {
+    scene.load.atlas(key, hammer.atlas.image, hammer.atlas.data);
+  }
 }
 
 /**

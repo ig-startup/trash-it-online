@@ -89,8 +89,7 @@ export function preloadRealJackFrames(scene, colors) {
 
   // The enhanced atlas uses up to 25 MiB per color on the GPU. In local play,
   // load only the colors that are present. Online players can join later.
-  if (new URLSearchParams(window.location.search).get('jack') === 'classic'
-      || (scene.game.renderer?.getMaxTextureSize?.() ?? 0) < 4096) return;
+  if (!useEnhancedArtwork(scene)) return;
 
   const variants = colors ? new Set(colors.map(variantForColor)) : Object.keys(manifest.variants);
   for (const variant of variants) {
@@ -100,4 +99,9 @@ export function preloadRealJackFrames(scene, colors) {
       scene.load.atlas(key, `${path}.webp`, `${path}.json`);
     }
   }
+}
+
+export function useEnhancedArtwork(scene) {
+  return new URLSearchParams(window.location.search).get('jack') !== 'classic'
+    && (scene.game.renderer?.getMaxTextureSize?.() ?? 0) >= 4096;
 }

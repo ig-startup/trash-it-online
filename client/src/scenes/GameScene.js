@@ -6,13 +6,14 @@ import SocketManager from '../network/SocketManager.js';
 import {
   EVENTS, PLAYER_COLORS, hammerForce,
 } from '../../../shared/constants.mjs';
+import streetTiles from '../entities/streetTiles.json';
 import { preloadHammer, hammerAt, hammerStrikes, FIRST_HAMMER } from '../entities/hammers';
 import {
   BUNDLED, levelIdOr, levelUrl, nextLevelId, DEFAULT_LEVEL_ID,
 } from '../levels';
 import { WORLD_COLORS } from '../palette';
 import { buildBackground } from '../entities/drawBackground';
-import { preloadRealJackFrames } from '../entities/jackSprites';
+import { preloadRealJackFrames, useEnhancedArtwork } from '../entities/jackSprites';
 import { preloadProps, hasProps, PROP_ANIMS, applyPropFrame } from '../entities/props';
 import LooseObjects from './looseObjects';
 import Rubble from './rubble';
@@ -202,21 +203,25 @@ export default class GameScene extends Phaser.Scene {
   _useLevel(level) {
     this._level = level;
     if (level.bonusRound) preloadBonusRound(this, level.bonusRound);
-    if (level.background) {
-      this.load.image(this._bgKey(level), level.background);
-    }
-    if (level.floor) {
-      this.load.image(this._floorKey(level), level.floor);
-    }
+    this._bgScale = this._loadStreetTile(this._bgKey(level), level.background);
+    this._floorScale = this._loadStreetTile(this._floorKey(level), level.floor);
     if (level.shapeAtlas) {
       // All of a level's block artwork in one packed texture.
       const key = this._atlasKey(level);
       this.load.atlas(key, level.shapeAtlas.image, level.shapeAtlas.data);
-      if (level.shapeAtlas.xbrz && (this.game.renderer.getMaxTextureSize?.() ?? 0) >= 4096) {
+      if (level.shapeAtlas.xbrz && useEnhancedArtwork(this)) {
         const { image, data } = level.shapeAtlas.xbrz;
         this.load.atlas(`${key}_xbrz`, image, data);
       }
     }
+  }
+
+  /** Load a repeating tile and return its scale in world units. */
+  _loadStreetTile(key, path) {
+    if (!path) return 1;
+    const enhanced = useEnhancedArtwork(this) && streetTiles[path];
+    if (!this.textures.exists(key)) this.load.image(key, enhanced || path);
+    return enhanced ? 0.25 : 1;
   }
 
   /** @returns {string} texture key for a level's background wall */
@@ -252,22 +257,25 @@ export default class GameScene extends Phaser.Scene {
     this._backdrop = null;
     if (level.background && this.textures.exists(this._bgKey(level))) {
       const src = this.textures.get(this._bgKey(level)).getSourceImage();
-      const x0 = Math.floor(left / src.width) * src.width;
+      const tileWidth = src.width * this._bgScale;
+      const tileHeight = src.height * this._bgScale;
+      const x0 = Math.floor(left / tileWidth) * tileWidth;
       const w = left + width - x0;
       const toTop = !level.backdrop || level.backdrop.toTop;
-      const y0 = toTop ? groundY - Math.ceil((groundY - top) / src.height) * src.height
-        : groundY - src.height;
+      const y0 = toTop ? groundY - Math.ceil((groundY - top) / tileHeight) * tileHeight
+        : groundY - tileHeight;
       if (!toTop) {
         this.add.rectangle(left, top, width, y0 - top, level.backdrop.fill)
           .setOrigin(0, 0).setDepth(-10);
       }
       this._backdrop = this.add.tileSprite(x0, y0, w, groundY - y0, this._bgKey(level))
-        .setOrigin(0, 0).setDepth(-10);
+        .setTileScale(this._bgScale).setOrigin(0, 0).setDepth(-10);
       if (level.floor && this.textures.exists(this._floorKey(level))) {
         const fsrc = this.textures.get(this._floorKey(level)).getSourceImage();
-        const fx0 = Math.floor(left / fsrc.width) * fsrc.width;
+        const floorWidth = fsrc.width * this._floorScale;
+        const fx0 = Math.floor(left / floorWidth) * floorWidth;
         this.add.tileSprite(fx0, groundY, left + width - fx0, levelHeight - groundY + BACKDROP_PAD,
-          this._floorKey(level)).setOrigin(0, 0).setDepth(-10);
+          this._floorKey(level)).setTileScale(this._floorScale).setOrigin(0, 0).setDepth(-10);
       }
     } else {
       buildBackground(this, levelWidth, levelHeight);
@@ -1393,7 +1401,7 @@ export default class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setZoom(WIDTH * DENSITY / this._cam.width);
     cam.centerOn(x, this._cam.y);
-    if (this._backdrop) this._backdrop.tilePositionX = -x * 0.35;
+    if (this._backdrop) this._backdrop.tilePositionX = -x * 0.35 / this._bgScale;
   }
 
   /**

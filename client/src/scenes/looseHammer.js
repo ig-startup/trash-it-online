@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
-import { JACK_SCALE } from '../entities/jackSprites';
-import { hammerKey, hammerFrameInfo } from '../entities/hammers';
+import { hammerKey, hammerFrameInfo, hammerScale } from '../entities/hammers';
 
 /**
  * A hammer that has left its Jack: the sledge hammer v3's trick, the
@@ -64,7 +63,7 @@ export default class LooseHammer {
     this._timer = 0;
     this._acc = 0;
     this.sprite = scene.add.image(this.x, this.y, hammerKey(this.stats), String(this.frame))
-      .setScale(JACK_SCALE).setDepth(DEPTH);
+      .setScale(hammerScale(scene)).setDepth(DEPTH);
     this._draw();
   }
 

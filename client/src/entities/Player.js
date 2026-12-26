@@ -9,7 +9,7 @@ import { JACK_FRAME_INFO, JACK_SCALE } from './jackSprites';
 import { playSfx, stopSfx, SFX } from '../audio/sfx';
 import { MAX_CHARGE } from '../../../shared/constants.mjs';
 import {
-  hammerAt, hammerKey, hammerFrameInfo, FIRST_HAMMER,
+  hammerAt, hammerKey, hammerFrameInfo, hammerScale, FIRST_HAMMER,
 } from './hammers';
 
 /**
@@ -609,7 +609,7 @@ export default class Player extends Phaser.Physics.Arcade.Image {
     this.hammer = null;
     this._hammerKey = null;
     if (scene.textures.exists(hammerKey(this.hammerStats))) {
-      this.hammer = scene.add.image(x, y, hammerKey(this.hammerStats), '0').setScale(JACK_SCALE);
+      this.hammer = scene.add.image(x, y, hammerKey(this.hammerStats), '0').setScale(hammerScale(scene));
       this.hammer.setVisible(false);
     }
     // So is the hoover (VAC.SPR, VA 0x615ca): it follows him and shows the
