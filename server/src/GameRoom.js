@@ -134,13 +134,18 @@ class GameRoom {
    * @param {string} socketId — the player who rang
    * @returns {boolean} true when this ring finished the level
    */
-  handleBellHit(socketId) {
+  handleBellHit(socketId, position) {
     if (this.state !== 'playing' || this.rung.includes(socketId)) return false;
     if (!this.players.has(socketId)) return false;
     if (this.active && !this.active.has(socketId)) return false;
 
     this.rung.push(socketId);
-    this._emit(EVENTS.PLAYER_RANG, { playerId: socketId, place: this.rung.length });
+    const event = { playerId: socketId, place: this.rung.length };
+    if (Number.isFinite(position?.x) && Number.isFinite(position?.y)) {
+      event.x = position.x;
+      event.y = position.y;
+    }
+    this._emit(EVENTS.PLAYER_RANG, event);
     // In a battle the last one left to ring has a minute at most.
     if (this.battle && this._waiting().length === 1 && this.timeLeft > LAST_ONE_SECONDS) {
       this.timeLeft = LAST_ONE_SECONDS;
