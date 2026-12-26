@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { playSfx, SFX, LAND_BY_MATERIAL } from '../audio/sfx';
+import { playWorldSfx, SFX, LAND_BY_MATERIAL } from '../audio/sfx';
 
 /**
  * What a destroyed block becomes, and the hoover that clears it.
@@ -119,7 +119,7 @@ export default class Rubble {
           if (by) {
             p.sucked = true;
             p.into = by.who;
-            playSfx(SFX.HOOVER_SUCK);   // hoover_suck_box
+            playWorldSfx(SFX.HOOVER_SUCK, this._scene.cameras.main, p.x, p.y);   // hoover_suck_box
           }
         }
         if (p.sucked) {
@@ -159,7 +159,7 @@ export default class Rubble {
           p.resting = true;
         } else {
           // a bounce that goes on sounds of what it was (VA 0x61036)
-          playSfx(LAND_BY_MATERIAL[p.mat] || LAND_BY_MATERIAL[0]);
+          playWorldSfx(LAND_BY_MATERIAL[p.mat] || LAND_BY_MATERIAL[0], this._scene.cameras.main, p.x, p.y);
         }
       }
       return false;

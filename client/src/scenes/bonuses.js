@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { PROP_ANIMS, applyPropFrame } from '../entities/props';
-import { playSfx, SFX } from '../audio/sfx';
+import { playSfx, playWorldSfx, SFX } from '../audio/sfx';
 
 /**
  * Bonuses, the dispenser and the secret panel — .OB classes 33, 8 and 46.
@@ -153,7 +153,7 @@ export default class Bonuses {
       p.sprite.destroy();
       this.prizes.splice(i, 1);
       this._w.shake();
-      playSfx(SFX.CLOCK_BURST);   // clock_hit
+      playWorldSfx(SFX.CLOCK_BURST, this._scene.cameras.main, p.x, p.y);   // clock_hit
     }
   }
 
@@ -201,7 +201,7 @@ export default class Bonuses {
         if (p.kind === 'bubble' && p.grounded) {
           // it will not keep still (0x1b220)
           p.grounded = false;
-          playSfx(SFX.BUBBLE_HOP);   // bubble_tick, heard from the camera
+          playWorldSfx(SFX.BUBBLE_HOP, this._scene.cameras.main, p.x, p.y);   // bubble_tick, heard from the camera
           p.vy = -Math.random() * 8;
           p.vx = (Math.random() < 0.5 ? -1 : 1) * Math.random() * 4;
         }
@@ -294,7 +294,7 @@ export default class Bonuses {
     const spin = 24 * CLOCK_FRAME_TICKS * CLOCK_TURNS;
     const phase = p.t % (spin + CLOCK_HOP_TICKS);
     // clock_tick (VA 0x11e28): a tick at the end of every turn
-    if (phase < spin && phase % (24 * CLOCK_FRAME_TICKS) === 24 * CLOCK_FRAME_TICKS - 1) playSfx(SFX.CLOCK_TURN);
+    if (phase < spin && phase % (24 * CLOCK_FRAME_TICKS) === 24 * CLOCK_FRAME_TICKS - 1) playWorldSfx(SFX.CLOCK_TURN, this._scene.cameras.main, p.x, p.y);
     if (phase < spin) {
       this._show(p.sprite, 'clok', Math.floor(phase / CLOCK_FRAME_TICKS) % 24);
       return;
@@ -342,7 +342,7 @@ export default class Bonuses {
     if (d.wait > 0) { d.wait -= 1; return true; }
     if (d.left > 0) {
       this._w.ball(d.x - 17, d.y - 16, DIS_BALL_VX[d.turn & 7], -DIS_BALL_VY);
-      playSfx(SFX.DISPENSER_BALL);   // dispenser_fire
+      playWorldSfx(SFX.DISPENSER_BALL, this._scene.cameras.main, d.x, d.y);   // dispenser_fire
       d.turn += 1;
       d.left -= 1;
       d.wait = d.gap;

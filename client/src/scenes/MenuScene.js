@@ -1,4 +1,5 @@
 import { roomScreen } from '../ui/roomScreen';
+import { QUALITY_LEVELS, quality, setQuality } from '../display';
 import Phaser from 'phaser';
 import SocketManager from '../network/SocketManager.js';
 import { PLAYER_COLORS } from '../../../shared/constants.mjs';
@@ -82,7 +83,15 @@ export default class MenuScene extends Phaser.Scene {
           </section>
         </div>
         <p class="message" role="status"></p>
-        <p class="build">build ${__BUILD_STAMP__}</p>
+        <footer>
+          <label class="quality">Графика
+            <select name="quality">
+              <option value="auto">Авто</option>
+              ${QUALITY_LEVELS.map((level) => `<option value="${level}">×${level}</option>`).join('')}
+            </select>
+          </label>
+          <p class="build">build ${__BUILD_STAMP__}</p>
+        </footer>
       </article>
     `);
     this._errorText = screen.querySelector('.message');
@@ -129,6 +138,9 @@ export default class MenuScene extends Phaser.Scene {
       this._updateOptions();
     };
     this._updateOptions();
+    const graphics = screen.querySelector('[name=quality]');
+    graphics.value = String(quality);
+    graphics.onchange = () => setQuality(this.game, graphics.value);
     screen.querySelector('.play').onclick = () => this._playLocal();
     screen.querySelector('.keys').onclick = () => this.scene.start('KeysScene');
     code.oninput = () => {
@@ -151,7 +163,7 @@ export default class MenuScene extends Phaser.Scene {
       if (join) data.code = this._roomCode;
       else data.mode = this._selectedMode;
       this._errorText.textContent = 'Подключение…';
-      screen.querySelectorAll('button, input').forEach((el) => { el.disabled = true; });
+      screen.querySelectorAll('button, input, select').forEach((el) => { el.disabled = true; });
       sm.emit(join ? EVENTS.JOIN_ROOM : EVENTS.CREATE_ROOM, data);
     };
     this._createButton.onclick = () => request(false);
@@ -200,7 +212,7 @@ export default class MenuScene extends Phaser.Scene {
     };
 
     const onError = ({ message }) => {
-      screen.querySelectorAll('button, input').forEach((el) => { el.disabled = false; });
+      screen.querySelectorAll('button, input, select').forEach((el) => { el.disabled = false; });
       this._updateOptions();
       this._errorText.textContent = ({
         'Room not found': 'Комната не найдена. Проверьте код',

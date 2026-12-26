@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PROP_ANIMS, applyPropFrame } from '../entities/props';
 import { floorUnder } from './blockKinds';
-import { playSfx, stopSfx, SFX } from '../audio/sfx';
+import { playSfx, playWorldSfx, stopSfx, SFX } from '../audio/sfx';
 
 /**
  * UFOs — `.OB` class 31 (constructor VA 0x13079, BON/UFO.SPR). See "The
@@ -117,7 +117,7 @@ export default class Ufos {
       if (!HITTABLE.has(u.state)) return;
       if (!Phaser.Geom.Intersects.RectangleToRectangle(reach, u.sprite.getBounds())) return;
       this._go(u, 'hit');
-      playSfx(SFX.UFO_HIT);   // ufo_descend / _landed / _take_off, flag 0x80
+      playWorldSfx(SFX.UFO_HIT, this._scene.cameras.main, u.x, u.y);   // ufo_descend / _landed / _take_off, flag 0x80
     });
   }
 
@@ -377,7 +377,7 @@ export default class Ufos {
     }
     if (u.t % 8 === 0) {
       this._bit(F.RING, u.x, u.y + HOVER, 0, 0, { rise: u, life: 60 });
-      if (u.t > BEAM_LIFT_AFTER && this._seen(u)) playSfx(SFX.UFO_BEAM);
+      if (u.t > BEAM_LIFT_AFTER && this._seen(u)) playWorldSfx(SFX.UFO_BEAM, this._scene.cameras.main, u.x, u.y);
     }
     if (!t.active || this._w.loose.isBusy(t)) {
       if (t.active) { t.setScale(1); t.setData('beamed', false); }
@@ -430,7 +430,7 @@ export default class Ufos {
     }
     if (u.t % 4 === 0) {
       this._bit(F.BOLT, u.x, u.y + 10 + (HOVER - 10) / 2, 0, 0, { life: 4, stretch: (HOVER - 10) / 32 });
-      if (this._seen(u)) playSfx(SFX.UFO_ZAP);
+      if (this._seen(u)) playWorldSfx(SFX.UFO_ZAP, this._scene.cameras.main, u.x, u.y);
     }
     if (u.t === ZAP_AT) {
       if (jack.state === 'caught') { this._go(u, 'roam'); return; }
@@ -474,7 +474,7 @@ export default class Ufos {
     if (u.t % 4 === 0) this._spark(u);
     u.sprite.x = u.x + (u.t % 2 ? 2 : -2);
     if (u.t > DIE_AFTER) {
-      playSfx(SFX.UFO_BLOWN);   // ufo_dying, with the shake
+      playWorldSfx(SFX.UFO_BLOWN, this._scene.cameras.main, u.x, u.y);   // ufo_dying, with the shake
       this._w.explode(u.x, u.y);
       for (let i = 0; i < 6; i += 1) {
         this._bit(F.DEBRIS_LO + (i % 6), u.x, u.y - 8, spread(3), -1 - Math.random() * 3,
@@ -504,7 +504,7 @@ export default class Ufos {
     const frame = F.DEBRIS_LO + Math.floor(Math.random() * (F.DEBRIS_HI - F.DEBRIS_LO + 1));
     this._bit(frame, u.x + spread(16), u.y - 8, spread(2), -1 - Math.random() * 2,
       { gravity: true, life: 45 });
-    if (this._seen(u)) playSfx(SFX.UFO_SPARK);
+    if (this._seen(u)) playWorldSfx(SFX.UFO_SPARK, this._scene.cameras.main, u.x, u.y);
   }
 
   // ── pieces ───────────────────────────────────────────────────────────────

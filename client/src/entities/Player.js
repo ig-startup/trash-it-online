@@ -2155,9 +2155,21 @@ export default class Player extends Phaser.Physics.Arcade.Image {
     return this._seq ? this._seq.length : this._frameCount(spec.anim);
   }
 
+  /** Use the standing pose on descent, including the slow start of a drop. */
+  get visibleState() {
+    if (this.state === 'fall' || (this.state === 'rise' && this.body.velocity.y > 0)) {
+      return this._armed ? 'hammerStand' : 'stand';
+    }
+    return this.state;
+  }
+
   /** Draws the current frame of a state's animation. */
   _showFrame(spec) {
-    if (spec.strip) {
+    const poseState = this.visibleState;
+    if (poseState !== this.state) {
+      spec = STATES[poseState];
+      this._show(spec.anim);
+    } else if (spec.strip) {
       const [pose, at] = spec.strip[Math.min(this._animFrame, spec.strip.length - 1)];
       this._show(pose, at);
     } else {
