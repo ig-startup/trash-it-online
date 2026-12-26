@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PROP_ANIMS, PROP_FRAME_INFO } from '../entities/props';
 import { COL } from './blockKinds';
-import { playSfx, playWorldSfx, SFX } from '../audio/sfx';
+import { playWorldSfx, SFX } from '../audio/sfx';
 
 /**
  * Cannons — `.OB` class 6 (constructor VA 0x5f69a). See "The cannon" in
@@ -142,7 +142,7 @@ export default class Cannons {
     c.phase = 'rock';
     c.ball = h;
     c.t = 0;
-    playSfx(SFX.BALL_IN_BOWL);   // ball_into_bowl_outcome
+    playWorldSfx(SFX.BALL_IN_BOWL, this._camera, c.x, c.y);   // ball_into_bowl_outcome
     return true;
   }
 
@@ -197,7 +197,7 @@ export default class Cannons {
     // The wheel clicks once each time its x passes into the first 4 px of
     // 32 (cannon_wheel_state, VA 0x5f911)
     const click = (Math.floor(c.x) & 31) < 4;
-    if (click && !c.clicked) playSfx(SFX.CANNON_WHEEL);
+    if (click && !c.clicked) playWorldSfx(SFX.CANNON_WHEEL, this._camera, c.x, c.y);
     c.clicked = click;
     // Rolled off what it stood on?
     if (c.grounded && !this._floor(c.x, c.y + BOTTOM, c.y + BOTTOM + 1)) c.grounded = false;
@@ -234,8 +234,8 @@ export default class Cannons {
       c.t -= 1;
       if (c.t <= 0 && c.step === 0) {
         // the spark's wait over, it runs (cannon_fuse_wait, VA 0x5fdc7)
-        playSfx(SFX.FUSE_FIZZ);
-        playSfx(SFX.FUSE_LIT);
+        playWorldSfx(SFX.FUSE_FIZZ, this._camera, c.x, c.y);
+        playWorldSfx(SFX.FUSE_LIT, this._camera, c.x, c.y);
       }
       if (c.t <= 0) {
         c.t = c.wheels ? 5 : 10;

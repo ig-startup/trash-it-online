@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PROP_ANIMS, PROP_FRAME_INFO, applyPropFrame } from '../entities/props';
 import { COL } from './blockKinds';
-import { playSfx, SFX } from '../audio/sfx';
+import { playWorldSfx, SFX } from '../audio/sfx';
 
 /**
  * Teleporters — `.OB` class 27 (constructor VA 0x347c1, state 0x34890).
@@ -117,7 +117,7 @@ export default class Tellies {
         player, from: t, squeeze: 0, arrived: false,
         width: player.width,
       };
-      playSfx(SFX.TELLY_SEND);
+      playWorldSfx(SFX.TELLY_SEND, this._scene.cameras.main, t.x, t.y);
 
       return far.passenger;
     }
@@ -162,7 +162,7 @@ export default class Tellies {
 
   /** Opening and closing sound, if the pad is in view (VA 0x348bd, link flag 0x80). */
   _hum(t) {
-    if (this._scene.cameras.main.worldView.contains(t.x, t.y)) playSfx(SFX.TELLY_PAD);
+    if (this._scene.cameras.main.worldView.contains(t.x, t.y)) playWorldSfx(SFX.TELLY_PAD, this._scene.cameras.main, t.x, t.y);
   }
 
   _step(t, hold, release) {
