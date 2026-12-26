@@ -208,10 +208,17 @@ export default class GameScene extends Phaser.Scene {
     if (level.shapeAtlas) {
       // All of a level's block artwork in one packed texture.
       const key = this._atlasKey(level);
-      this.load.atlas(key, level.shapeAtlas.image, level.shapeAtlas.data);
+      if (!this.textures.exists(key)) {
+        this.load.atlas(key, level.shapeAtlas.image, level.shapeAtlas.data);
+      }
       if (level.shapeAtlas.xbrz && useEnhancedArtwork(this)) {
         const { image, data } = level.shapeAtlas.xbrz;
-        this.load.atlas(`${key}_xbrz`, image, data);
+        const enhanced = `${key}_xbrz`;
+        this.load.atlas(enhanced, image, data);
+        // A campaign can visit 125 levels. Keep only the current large atlas.
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+          if (this.textures.exists(enhanced)) this.textures.remove(enhanced);
+        });
       }
     }
   }

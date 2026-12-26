@@ -23,7 +23,7 @@ npm --prefix scripts/jack-xbrz ci
 npm --prefix scripts/jack-xbrz run export
 ```
 
-For a level's block atlas, run `node scripts/jack-xbrz/levels.mjs 0J` after installing the same dependencies. Add the generated WebP and JSON paths to the level's `shapeAtlas.xbrz` as `image` and `data`.
+After exporting levels, run `node scripts/jack-xbrz/levels.mjs 0J` for one level or `node scripts/jack-xbrz/levels.mjs --all` for all levels. This generates the block atlases and updates each level's `shapeAtlas.xbrz` paths.
 
 Run `node scripts/jack-xbrz/world.mjs` to regenerate the hammer sheets, repeating street tiles and `client/src/entities/streetTiles.json`. Identical tiles share a WebP.
 
