@@ -253,10 +253,10 @@ io.on('connection', (socket) => {
   });
 
   // --- bell_hit ---
-  socket.on(EVENTS.BELL_HIT, () => {
+  socket.on(EVENTS.BELL_HIT, (data) => {
     const room = rooms.getPlayerRoom(socket.id);
     if (!room) return;
-    const done = room.handleBellHit(socket.id);
+    const done = room.handleBellHit(socket.id, data);
     console.log(`[bell_hit] room=${room.code} socket=${socket.id} done=${done}`);
     if (done) moveOn(room);
   });

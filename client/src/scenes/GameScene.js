@@ -985,6 +985,14 @@ export default class GameScene extends Phaser.Scene {
 
     // ── Remote players ────────────────────────────────────────────────────────
     this.remotePlayers = new Map();
+    if (this._online()) {
+      this._players.forEach((p, index) => {
+        if (p.id === this._myPlayerId || (this._active && !this._active.includes(p.id))) return;
+        const spawn = level.spawnPoints[index] || level.spawnPoints[0];
+        const remote = new RemotePlayer(this, spawn.x, spawn.y, p.color, p.id, p.name);
+        this.remotePlayers.set(p.id, remote);
+      });
+    }
 
     // ── Socket event handlers ─────────────────────────────────────────────────
     this._initSocketHandlers();
@@ -1025,9 +1033,11 @@ export default class GameScene extends Phaser.Scene {
     this._keys.pollGamepads();
     if (this._countdown) this._countdown.update(delta);
     this._tickClock(delta);
+    this.remotePlayers.forEach((rp) => rp.update());
     const live = this._liveJacks();
     if (live.length === 0) {
       this._bell.update(delta);
+      this._updateCamera(delta);
       return;
     }
 
@@ -1157,9 +1167,6 @@ export default class GameScene extends Phaser.Scene {
     });
 
     this._updateCamera(delta);
-
-    // ── Remote players interpolation ──────────────────────────────────────────
-    this.remotePlayers.forEach((rp) => rp.update());
 
     // ── Debug HUD ─────────────────────────────────────────────────────────────
     const pl = this._jacks[0].player;
@@ -1323,6 +1330,11 @@ export default class GameScene extends Phaser.Scene {
     const first = this._camTargets.filter((t) => t.priority);
     const points = first.length ? first.map(at)
       : jacks.map((j) => j.player).concat(this._camTargets.map(at));
+    if (!first.length && this.remotePlayers) {
+      this.remotePlayers.forEach((rp) => {
+        if (rp.visible) points.push(rp);
+      });
+    }
     const xs = points.map((p) => p.x);
     const ys = points.map((p) => p.y);
     const x0 = Math.min(...xs) - CAM_MARGIN.side;
@@ -2066,15 +2078,16 @@ export default class GameScene extends Phaser.Scene {
         this.cameras.main, this._bell.x, this._bell.y);
       this._rung.push(j);
       // the camera to the bell: a while, or — the last ring — for itself alone
-      const last = this._liveJacks().length === 1;
+      const last = this._liveJacks().length === 1
+        && !Array.from(this.remotePlayers.values()).some((rp) => rp.visible && !rp.rang);
       this._camTrack(this._bell, last ? CAM_TICKS.bellLast : CAM_TICKS.bellRung, { priority: last });
       // Whoever rings is out of the level (Jack and hammer flagged done,
       // VA 0x34114); the level ends when everyone has rung.
-      this._leaveLevel(j);
+      this._leaveLevel(j, this._online() && this._mode === 'coop');
 
       const sm = SocketManager.getInstance();
       if (this._online()) {
-        sm.emit(EVENTS.BELL_HIT, { playerId: j.data.id });
+        sm.emit(EVENTS.BELL_HIT, { x: pl.x, y: pl.y });
         return;
       }
       if (this._liveJacks().length > 0) {
@@ -2201,13 +2214,16 @@ export default class GameScene extends Phaser.Scene {
   }
 
   /** A player has rung, or looks on: his Jack leaves the level, the others go on. */
-  _leaveLevel(j) {
+  _leaveLevel(j, waitAtBell = false) {
     j.rang = true;
     const pl = j.player;
     pl.setVisible(false);
     pl.body.setVelocity(0, 0);
     pl.body.enable = false;
-    if (pl.art) pl.art.setVisible(false);
+    if (pl.art) {
+      pl.art.setVisible(waitAtBell);
+      if (waitAtBell) pl.art.setAlpha(0.75);
+    }
     if (pl.hammer) pl.hammer.setVisible(false);
     if (pl.vac) pl.vac.setVisible(false);
     if (pl.carried) pl.dropCarried();
@@ -2218,7 +2234,7 @@ export default class GameScene extends Phaser.Scene {
    * Send local player position to server via SocketManager.
    */
   _emitPlayerUpdate() {
-    if (!this._player) return;
+    if (!this._player || this._jacks[0].rang) return;
     const sm = SocketManager.getInstance();
     if (!this._online()) return; // not connected, or playing at one keyboard
     sm.sendPlayerUpdate(
@@ -2424,22 +2440,30 @@ export default class GameScene extends Phaser.Scene {
       if (!playerId || playerId === this._myPlayerId) return;
 
       let rp = this.remotePlayers.get(playerId);
+      if (this._active && !this._active.includes(playerId)) return;
       if (!rp) {
-        // The first movement packet can arrive before a remote sprite exists.
         const player = this._players.find((p) => p.id === playerId);
         const color = player?.color || PLAYER_COLORS[this.remotePlayers.size % PLAYER_COLORS.length];
         rp = new RemotePlayer(this, x, y, color, playerId, player?.name || playerId);
         this.remotePlayers.set(playerId, rp);
       }
-      rp.applyUpdate({ x, y, state, dir });
+      if (!rp.rang) rp.applyUpdate({ x, y, state, dir });
     });
 
-    // A player disconnected
-    // Someone else rang: their Jack is out of the level.
-    sm.on(EVENTS.PLAYER_RANG, ({ playerId } = {}) => {
+    // A co-op partner waits at the bell until the team finishes.
+    sm.on(EVENTS.PLAYER_RANG, ({ playerId, x, y } = {}) => {
       if (playerId === this._myPlayerId) return;
       const rp = this.remotePlayers.get(playerId);
-      if (rp) rp.setVisible(false);
+      if (rp) {
+        rp.rang = true;
+        if (this._mode === 'coop') {
+          rp.applyUpdate({ x, y, state: 'stand' });
+          rp.setAlpha(0.75);
+        } else {
+          rp.setVisible(false);
+          rp.nameText.setVisible(false);
+        }
+      }
       if (this._bell) this._bell.ring();
     });
 
@@ -2451,19 +2475,6 @@ export default class GameScene extends Phaser.Scene {
         rp.destroy();
         this.remotePlayers.delete(playerId);
       }
-    });
-
-    // Game started — create RemotePlayer for each other player
-    sm.on(EVENTS.GAME_STARTED, (data = {}) => {
-      const players = data.players || [];
-      const level = this._level;
-      players.forEach((p, idx) => {
-        if (p.id === this._myPlayerId) return;
-        const spawn = level.spawnPoints[Math.max(0, idx)] || level.spawnPoints[0];
-        const color = p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length];
-        const rp = new RemotePlayer(this, spawn.x, spawn.y, color, p.id, p.name || p.id);
-        this.remotePlayers.set(p.id, rp);
-      });
     });
 
     // The room moved on to another level
