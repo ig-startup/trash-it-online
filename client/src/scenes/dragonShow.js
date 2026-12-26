@@ -1,4 +1,4 @@
-import { PROP_ANIMS, PROP_FRAME_INFO } from '../entities/props';
+import { PROP_ANIMS, PROP_FRAME_INFO, addProp } from '../entities/props';
 import { stopMusic } from '../audio/music';
 
 /**
@@ -109,7 +109,7 @@ export default class DragonShow {
    */
   _stretched(key, x, y, w, h) {
     const info = PROP_FRAME_INFO[key];
-    const img = this._scene.add.image(0, 0, key).setOrigin(0, 0).setDepth(DEPTH);
+    const img = addProp(this._scene, 0, 0, key).setOrigin(0, 0).setDepth(DEPTH);
     if (!info) return img.setPosition(x - w / 2, y - h).setDisplaySize(w, h);
     return img.setPosition(x - info.ax - w / 2, y - info.ay - h)
       .setDisplaySize(info.w + w, info.h + h);

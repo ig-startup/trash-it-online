@@ -1,5 +1,5 @@
 import { playSfx, SFX } from '../audio/sfx';
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp, propInfo, setPropScale } from '../entities/props';
 
 /**
  * What G.EXE leaves in the air when something is taken (see "What a timmy
@@ -57,7 +57,7 @@ export default class Popups {
   got(x, y, worth) {
     playSfx(SFX.GOT, { delay: 0 });   // spawn_got_popup → play_sound_then_step
     const base = GOT_BASE[worth] ?? 0;
-    const sprite = this._scene.add.image(0, 0, GOT_FRAMES[base]).setDepth(6);
+    const sprite = addProp(this._scene, 0, 0, GOT_FRAMES[base]).setDepth(6);
     applyPropFrame(sprite, GOT_FRAMES[base]);
     const top = y - (64 + Math.floor(Math.random() * 128));
     this._all.push({
@@ -72,7 +72,7 @@ export default class Popups {
 
   /** The puff, at (x, y), stretched for a thing `w` by `h` px. */
   puff(x, y, w = 0, h = 0) {
-    const sprite = this._scene.add.image(x, y, PUFF_FRAMES[0]).setDepth(6);
+    const sprite = addProp(this._scene, x, y, PUFF_FRAMES[0]).setDepth(6);
     applyPropFrame(sprite, PUFF_FRAMES[0]);
     this._all.push({
       kind: 'puff', sprite, frame: 0, wait: PUFF_TICKS - 1,
@@ -89,7 +89,7 @@ export default class Popups {
     for (let i = 0; i < n; i += 1) {
       const rx = rand16();
       const ry = rand16();
-      const sprite = this._scene.add.image(0, 0, SPARK_FRAMES[1]).setDepth(6);
+      const sprite = addProp(this._scene, 0, 0, SPARK_FRAMES[1]).setDepth(6);
       this._all.push({
         kind: 'spark', sprite, owner, frame: 21,
         // the same random is its point and its step (0x1bb20)
@@ -121,8 +121,8 @@ export default class Popups {
       if (p.kind === 'got') {
         p.sprite.setPosition(p.x, Math.round(p.y));
       } else {
-        const { width: w, height: h } = p.sprite;
-        p.sprite.setScale((w + p.grow[0]) / w, (h + p.grow[1]) / h);
+        const { w, h } = propInfo(p.sprite);
+        setPropScale(p.sprite, (w + p.grow[0]) / w, (h + p.grow[1]) / h);
       }
     });
   }
@@ -145,7 +145,7 @@ export default class Popups {
     // die_after_timer_puff: its time out, a puff where it was
     p.life -= 1;
     if (p.life < 0) {
-      this.puff(p.x, p.y, p.sprite.width, p.sprite.height);
+      this.puff(p.x, p.y, propInfo(p.sprite).w, propInfo(p.sprite).h);
       p.sprite.destroy();
       return false;
     }

@@ -3,7 +3,7 @@ import {
   ensureJackTextures, applyJackFrame, PLAYER_WIDTH, BODY_WIDTH, FULL_HEIGHT,
 } from './drawJack';
 import {
-  PROP_ANIMS, PROP_FRAME_INFO, HAMMER_BY_SLOT, HOOVER_BY_SLOT, hasProps,
+  PROP_ANIMS, PROP_FRAME_INFO, HAMMER_BY_SLOT, HOOVER_BY_SLOT, hasProps, addProp, setPropFrame, setPropScale, propKey,
 } from './props';
 import { JACK_FRAME_INFO, JACK_SCALE } from './jackSprites';
 import { playSfx, stopSfx, SFX } from '../audio/sfx';
@@ -619,7 +619,7 @@ export default class Player extends Phaser.Physics.Arcade.Image {
     this._vacHidden = true;
     this._vacFrame = -1;
     if (hasProps(scene) && PROP_ANIMS.vac) {
-      this.vac = scene.add.image(x, y, PROP_ANIMS.vac[0]).setScale(JACK_SCALE);
+      this.vac = setPropScale(addProp(scene, x, y, PROP_ANIMS.vac[0]), JACK_SCALE);
       this.vac.setVisible(false);
     }
 
@@ -1713,8 +1713,8 @@ export default class Player extends Phaser.Physics.Arcade.Image {
   /** The hoover in his hands leaves them as a sprite of its own (0x28129). */
   _tossHoover(body) {
     if (!this.vac || !this.vac.visible) return;
-    const img = this.scene.add.image(this.vac.x, this.vac.y, this.vac.texture.key)
-      .setScale(JACK_SCALE).setFlipX(this.vac.flipX).setDepth(this.vac.depth);
+    const img = addProp(this.scene, this.vac.x, this.vac.y, propKey(this.vac));
+    setPropScale(img, JACK_SCALE).setFlipX(this.vac.flipX).setDepth(this.vac.depth);
     img.setOrigin(this.vac.originX, this.vac.originY);
     this._tossed.push({ img, vx: body.velocity.x / ORIGINAL_HZ, vy: HOOVER_TOSS.vy });
   }
@@ -2207,7 +2207,7 @@ export default class Player extends Phaser.Physics.Arcade.Image {
         if (word & HAMMER_SHOW) this._vacHidden = false;
         this._vacFrame = this._vacHidden ? -1 : word & HAMMER_FRAME;
         this._vacKey = PROP_ANIMS.vac[word & HAMMER_FRAME];
-        this.vac.setTexture(this._vacKey);
+        setPropFrame(this.vac, this._vacKey);
       }
       this.vac.setVisible(!this._vacHidden);
       // hoover_tick (VA 0x6166f, 0x6160d): its motor runs from the list's

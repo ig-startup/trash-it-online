@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, PROP_FRAME_INFO, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, PROP_FRAME_INFO, applyPropFrame, addProp, propKey, setPropFrame } from '../entities/props';
 import { COL } from './blockKinds';
 import { playWorldSfx } from '../audio/sfx';
 
@@ -75,7 +75,7 @@ function ease(v, target, { fast, slow, near }) {
 
 /** Draw a part at (x, y), mirrored about its own anchor when facing left. */
 function place(img, key, x, y, left = false) {
-  if (img.texture.key !== key) img.setTexture(key);
+  setPropFrame(img, key);
   const info = PROP_FRAME_INFO[key];
   if (info) img.setOrigin((left ? info.w - info.ax : info.ax) / info.w, info.ay / info.h);
   img.setFlipX(left);
@@ -108,7 +108,7 @@ export default class Rocket {
     this._tick = 0;
     const C = PROP_ANIMS.crawl;
     const img = (key, depth) => {
-      const i = scene.add.image(0, 0, key).setDepth(depth);
+      const i = addProp(scene, 0, 0, key).setDepth(depth);
       applyPropFrame(i, key);
       return i;
     };
@@ -252,7 +252,7 @@ export default class Rocket {
         // wants next (crawler_take_part, VA 0x11803)
         const box = frameBox(PROP_ANIMS.crawl[0], c.x, c.y);
         const want = this.pieces.find((k) => k.state === 'loose' && k.grounded && k.index === c.next
-          && Phaser.Geom.Intersects.RectangleToRectangle(box, frameBox(k.sprite.texture.key, k.x, k.y)));
+          && Phaser.Geom.Intersects.RectangleToRectangle(box, frameBox(propKey(k.sprite), k.x, k.y)));
         if (!want) break;
         c.next += 1;
         want.state = 'crawler';

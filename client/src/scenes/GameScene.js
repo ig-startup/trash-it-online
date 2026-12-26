@@ -14,7 +14,7 @@ import {
 import { WORLD_COLORS } from '../palette';
 import { buildBackground } from '../entities/drawBackground';
 import { preloadRealJackFrames, useEnhancedArtwork } from '../entities/jackSprites';
-import { preloadProps, hasProps, PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { preloadProps, hasProps, PROP_ANIMS, applyPropFrame, addProp } from '../entities/props';
 import LooseObjects from './looseObjects';
 import Rubble from './rubble';
 import Collapse from './collapse';
@@ -309,7 +309,7 @@ export default class GameScene extends Phaser.Scene {
       // mirrored, and nobody walks past it.
       if (hasProps(this) && PROP_ANIMS.post) {
         [[streetLeft, false], [streetRight, true]].forEach(([x, flip]) => {
-          const post = this.add.image(x, g.y, PROP_ANIMS.post[0]).setDepth(-5);
+          const post = addProp(this, x, g.y, PROP_ANIMS.post[0]).setDepth(-5);
           applyPropFrame(post, PROP_ANIMS.post[0]);
           post.setFlipX(flip);
         });
@@ -416,7 +416,7 @@ export default class GameScene extends Phaser.Scene {
     this._dynamite = [];
     (level.dynamite || []).forEach((d) => {
       if (!hasProps(this)) return;
-      const stick = this.add.image(d.x, d.y, PROP_ANIMS.dyna[0]).setDepth(2);
+      const stick = addProp(this, d.x, d.y, PROP_ANIMS.dyna[0]).setDepth(2);
       applyPropFrame(stick, PROP_ANIMS.dyna[0]);
       this._dynamite.push({ sprite: stick, lit: 0, litBy: d.lit_by || 'touch' });
     });
@@ -491,7 +491,7 @@ export default class GameScene extends Phaser.Scene {
     (level.balls || []).forEach((b) => {
       if (!hasProps(this) || !PROP_ANIMS.ball) return;
       const key = PROP_ANIMS.ball[b.big ? 1 : 0];
-      const sprite = this.add.image(b.x, b.y, key).setDepth(2);
+      const sprite = addProp(this, b.x, b.y, key).setDepth(2);
       applyPropFrame(sprite, key);
       this._balls.push({ sprite, big: !!b.big });
     });
@@ -581,7 +581,7 @@ export default class GameScene extends Phaser.Scene {
     };
     (level.weights || []).forEach((w) => {
       if (!hasProps(this) || !PROP_ANIMS.lead) return;
-      const sprite = this.add.image(w.x, w.y, PROP_ANIMS.lead[0]).setDepth(2);
+      const sprite = addProp(this, w.x, w.y, PROP_ANIMS.lead[0]).setDepth(2);
       applyPropFrame(sprite, PROP_ANIMS.lead[0]);
       this._loose.add(sprite, 'lead');
     });
@@ -735,7 +735,7 @@ export default class GameScene extends Phaser.Scene {
         jacks: () => this._liveJacks().map((j) => j.player),
         ball: (x, y, vx, vy) => {
           const key = PROP_ANIMS.ball[0];
-          const sprite = this.add.image(x, y, key).setDepth(2);
+          const sprite = addProp(this, x, y, key).setDepth(2);
           applyPropFrame(sprite, key);
           const h = this._loose.add(sprite, 'ball');
           h.big = false;
@@ -1713,7 +1713,7 @@ export default class GameScene extends Phaser.Scene {
     } = opts;
     playWorldSfx(SFX.DYNA_BOOM, this.cameras.main, x, y);
     if (hasProps(this)) {
-      const boom = this.add.image(x, y, PROP_ANIMS.blast[0]).setDepth(6);
+      const boom = addProp(this, x, y, PROP_ANIMS.blast[0]).setDepth(6);
       applyPropFrame(boom, PROP_ANIMS.blast[0]);
       let frame = 0;
       this.time.addEvent({

@@ -27,6 +27,8 @@ For a level's block atlas, run `node scripts/jack-xbrz/levels.mjs 0J` after inst
 
 Run `node scripts/jack-xbrz/world.mjs` to regenerate the hammer sheets, repeating street tiles and `client/src/entities/streetTiles.json`. Identical tiles share a WebP.
 
+Run `node scripts/jack-xbrz/props.mjs` after exporting props to rebuild the xBRZ gameplay atlas. Pause, countdown and panel art use their original images.
+
 The game uses xBRZ by default. Open the client with `?jack=classic` to compare against the original artwork.
 
 All three exporters are safe to re-run; they overwrite what they produced.

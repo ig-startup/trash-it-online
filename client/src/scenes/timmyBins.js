@@ -1,4 +1,4 @@
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp, propKey, propInfo, setPropScale } from '../entities/props';
 
 /**
  * The timmy bin (`.OB` classes 18-21, one per player; only 8K has one).
@@ -64,9 +64,9 @@ export default class TimmyBins {
     this._w = world;
     this._acc = 0;
     this.all = bins.map((b) => {
-      const sprite = scene.add.image(b.x, b.y, PROP_ANIMS.timbin[0]).setDepth(DEPTH);
+      const sprite = addProp(scene, b.x, b.y, PROP_ANIMS.timbin[0]).setDepth(DEPTH);
       applyPropFrame(sprite, PROP_ANIMS.timbin[0]);
-      const binned = scene.add.image(b.x, b.y, PROP_ANIMS.timmy[0])
+      const binned = addProp(scene, b.x, b.y, PROP_ANIMS.timmy[0])
         .setDepth(DEPTH - 0.01).setVisible(false);
       return {
         x: b.x, y: b.y, vy: 0, grounded: false, player: b.player,
@@ -87,7 +87,7 @@ export default class TimmyBins {
     if (!bin) return false;
     bin.tick = 0;
     applyPropFrame(bin.binned, PROP_ANIMS.timmy[0]);
-    bin.binned.setScale(1).setPosition(bin.x, bin.y - 6).setVisible(true);
+    setPropScale(bin.binned, 1).setPosition(bin.x, bin.y - 6).setVisible(true);
     return true;
   }
 
@@ -125,8 +125,8 @@ export default class TimmyBins {
     const key = PROP_ANIMS.timmy[word & 0x3fff];
     applyPropFrame(b.binned, key);
     b.binned.setPosition(b.x + dx, b.y + dy);
-    b.binned.setScale((b.binned.width + dw) / b.binned.width,
-      (b.binned.height + dh) / b.binned.height);
+    const { w, h } = propInfo(b.binned);
+    setPropScale(b.binned, (w + dw) / w, (h + dh) / h);
     if (b.tick === HOP_AT) {
       this._w.hop(b.x, b.y);
       b.vy = HOP;
@@ -156,7 +156,7 @@ export default class TimmyBins {
   _show(b) {
     b.sprite.setPosition(b.x, b.y);
     const key = PROP_ANIMS.timbin[b.frame];
-    if (b.sprite.texture.key !== key) applyPropFrame(b.sprite, key);
+    if (propKey(b.sprite) !== key) applyPropFrame(b.sprite, key);
   }
 
   destroy() {

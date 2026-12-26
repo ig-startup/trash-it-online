@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, PROP_FRAME_INFO } from '../entities/props';
+import { PROP_ANIMS, addProp, propInfo, setPropFrame } from '../entities/props';
 import { COL } from './blockKinds';
 import { playWorldSfx, SFX } from '../audio/sfx';
 
@@ -84,8 +84,8 @@ export default class Cannons {
       const parts = [
         c.wheels ? PROP_ANIMS.cwhl[0] : PROP_ANIMS.cfix[0],
         PROP_ANIMS.barrel[0], PROP_ANIMS.cfir[1], PROP_ANIMS.cfir[2],
-      ].map((key) => scene.add.image(c.x, c.y, key));
-      const spark = scene.add.image(c.x, c.y, PROP_ANIMS.spark[0]).setVisible(false);
+      ].map((key) => addProp(scene, c.x, c.y, key));
+      const spark = addProp(scene, c.x, c.y, PROP_ANIMS.spark[0]).setVisible(false);
       return {
         x: c.x, y: c.y, vx: 0, vy: 0,
         left: c.facing === 'left',
@@ -296,20 +296,20 @@ export default class Cannons {
     const [base, barrel, breech, lid] = c.parts;
     if (c.wheels) {
       const turn = (Math.floor(c.x) >> 1) & 3;
-      base.setTexture(PROP_ANIMS.cwhl[c.left ? 3 - turn : turn]);
+      setPropFrame(base, PROP_ANIMS.cwhl[c.left ? 3 - turn : turn]);
     }
-    barrel.setTexture(PROP_ANIMS.barrel[c.frame]);
+    setPropFrame(barrel, PROP_ANIMS.barrel[c.frame]);
     // With a ball in, the breech shows frame 11 and its lid goes (VA
     // 0x5fe15); while the barrel fires, the breech is not drawn (0x5fdec).
     const lit = c.phase === 'fuse' || c.phase === 'fire';
-    breech.setTexture(lit ? PROP_ANIMS.cfir[3] : PROP_ANIMS.cfir[1]);
+    setPropFrame(breech, lit ? PROP_ANIMS.cfir[3] : PROP_ANIMS.cfir[1]);
     breech.setVisible(c.frame === 0);
     lid.setVisible(!lit);
     if (c.phase === 'fuse' && c.step < FUSE.length) {
       const [fx, fy] = FUSE[c.step];
-      c.spark.setTexture(PROP_ANIMS.spark[Math.floor(this._now / (1000 / HZ)) % PROP_ANIMS.spark.length]);
+      setPropFrame(c.spark, PROP_ANIMS.spark[Math.floor(this._now / (1000 / HZ)) % PROP_ANIMS.spark.length]);
       c.spark.setPosition(Math.round(c.x + (c.left ? -fx : fx)), Math.round(c.y + fy));
-      const info = PROP_FRAME_INFO[c.spark.texture.key];
+      const info = propInfo(c.spark);
       if (info) c.spark.setOrigin(info.ax / info.w, info.ay / info.h);
       c.spark.setVisible(true);
     } else {
@@ -318,7 +318,7 @@ export default class Cannons {
     c.parts.forEach((img) => {
       img.setPosition(Math.round(c.x), Math.round(c.y));
       // Mirrored about its own anchor, as the game draws a sprite facing left.
-      const info = PROP_FRAME_INFO[img.texture.key];
+      const info = propInfo(img);
       if (info) img.setOrigin((c.left ? info.w - info.ax : info.ax) / info.w, info.ay / info.h);
       img.setFlipX(c.left);
     });

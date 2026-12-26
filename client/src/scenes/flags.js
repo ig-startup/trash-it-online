@@ -1,4 +1,4 @@
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp } from '../entities/props';
 import { variantForColor } from '../entities/jackSprites';
 
 /**
@@ -27,7 +27,7 @@ export default class Flags {
     this.all = colours.map((colour, i) => {
       const at = points[i] || points[0];
       const frames = PROP_ANIMS[`flag_${variantForColor(colour)}`] || PROP_ANIMS.flag_blue;
-      const sprite = frames ? scene.add.image(at.x, at.y, frames[0]).setDepth(DEPTH) : null;
+      const sprite = frames ? addProp(scene, at.x, at.y, frames[0]).setDepth(DEPTH) : null;
       if (sprite) applyPropFrame(sprite, frames[0]);
       return { x: at.x, y: at.y, i, frames, sprite, frame: 0 };
     });

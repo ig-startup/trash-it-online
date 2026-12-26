@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp, propKey, hasProps } from '../entities/props';
 
 /**
  * The bell (`.OB` class 13, VA 0x33d1d).
@@ -49,11 +49,11 @@ export default class Bell {
     this._floor = floor;
     this._acc = 0;
     const frames = PROP_ANIMS.bell;
-    if (frames && frames.length > BALL && scene.textures.exists(frames[BALL])) {
-      this._tower = scene.add.image(this.x, this.y, frames[TOWER]);
+    if (frames && frames.length > BALL && hasProps(scene)) {
+      this._tower = addProp(scene, this.x, this.y, frames[TOWER]);
       applyPropFrame(this._tower, frames[TOWER]);
-      this._parts = [this._tower, scene.add.image(this.x, this.y, frames[BASE]),
-        scene.add.image(this.x, this.y, frames[BALL])];
+      this._parts = [this._tower, addProp(scene, this.x, this.y, frames[BASE]),
+        addProp(scene, this.x, this.y, frames[BALL])];
       applyPropFrame(this._parts[1], frames[BASE]);
       applyPropFrame(this._parts[2], frames[BALL]);
     } else {
@@ -122,7 +122,7 @@ export default class Bell {
     });
     if (this._tower && this._frames) {
       const want = this._ringing > 0 && (this._ringing >> 2) & 1 ? TOWER_RUNG : TOWER;
-      if (this._tower.texture.key !== this._frames[want]) applyPropFrame(this._tower, this._frames[want]);
+      if (propKey(this._tower) !== this._frames[want]) applyPropFrame(this._tower, this._frames[want]);
     }
   }
 
