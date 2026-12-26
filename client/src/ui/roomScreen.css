@@ -1,0 +1,94 @@
+.room-screen {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  padding: clamp(14px, 4vw, 36px);
+  background: linear-gradient(#1b1115aa, #100e12ed), url('/sprites/levels/0J/background.png') center / cover;
+  color: #fff6de;
+  font: 16px Arial, sans-serif;
+  --gold: #ffbf32;
+  --edge: #695846;
+}
+.room-screen article {
+  width: min(100%, 790px);
+  margin: auto;
+}
+.room-screen h1 {
+  font: italic 1000 clamp(36px, 7vw, 66px)/1 Arial, sans-serif;
+  text-align: center;
+  letter-spacing: -0.05em;
+  color: var(--gold);
+  text-shadow: 0 4px #a73618, 0 7px #160e0a;
+  margin-bottom: 24px;
+}
+.room-screen h1 span { color: #fff4dc; }
+.room-screen h2 {
+  font: 900 19px Arial, sans-serif;
+  text-transform: uppercase;
+  margin-bottom: 18px;
+}
+.room-screen nav, .room-screen .choices, .room-screen footer {
+  display: flex;
+  gap: 8px;
+}
+.room-screen nav { margin-bottom: 14px; }
+.room-screen button, .room-screen input {
+  font: bold 16px Arial, sans-serif;
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 10px 12px;
+  min-height: 44px;
+  min-width: 0;
+}
+.room-screen button {
+  background: #403832;
+  cursor: pointer;
+  box-shadow: inset 0 -3px #160f0b77;
+}
+.room-screen button:hover:enabled { filter: brightness(1.2); }
+.room-screen button:disabled { opacity: .48; cursor: default; }
+.room-screen button[aria-pressed=true], .room-screen .primary {
+  background: var(--gold);
+  color: #241a10;
+  border-color: #ffdf79;
+}
+.room-screen :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.room-screen nav button, .room-screen .choices button, .room-screen footer button { flex: 1; }
+.room-screen .panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.room-screen section {
+  background: #201d1bf5;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 24px;
+  box-shadow: 0 6px 0 #110d0b77;
+}
+.room-screen .local, .room-screen form { display: flex; flex-direction: column; gap: 12px; }
+.room-screen .local h2, .room-screen form h2 { margin-bottom: 4px; }
+.room-screen .options { flex: 1; }
+.room-screen .options button { width: 100%; margin-top: 8px; font-size: 14px; }
+.room-screen label { display: grid; gap: 6px; }
+.room-screen input { background: #110f0d; width: 100%; }
+.room-screen .join { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
+.room-screen [name=code] { text-align: center; letter-spacing: .15em; text-transform: uppercase; }
+.room-screen .message { text-align: center; margin-top: 16px; color: #ffb095; min-height: 20px; }
+.room-screen .build { text-align: right; font-size: 11px; color: #c1b6ab; }
+.room-screen .lobby { max-width: 590px; }
+.room-screen .lobby h1 { font-size: clamp(32px, 8vw, 54px); }
+.room-screen .code { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.room-screen strong { font: bold 34px monospace; color: var(--gold); letter-spacing: .1em; }
+.room-screen ol { list-style: none; margin: 20px 0; }
+.room-screen li { display: flex; gap: 12px; align-items: center; border-top: 1px solid #51463e; padding: 14px 0; }
+.room-screen li i { width: 18px; height: 18px; border-radius: 3px; flex-shrink: 0; }
+.room-screen li span { flex: 1; overflow-wrap: anywhere; }
+.room-screen li b { color: #b6ec8c; }
+.room-screen .status { margin: 16px 0; color: #eddfca; }
+.room-screen [hidden] { display: none; }
+@media (max-width: 650px) {
+  .room-screen .panels { grid-template-columns: 1fr; }
+  .room-screen nav { display: grid; grid-template-columns: 1fr 1fr; }
+  .room-screen section { padding: 16px; }
+  .room-screen footer { flex-wrap: wrap; }
+  .room-screen footer button { flex-basis: 110px; }
+}

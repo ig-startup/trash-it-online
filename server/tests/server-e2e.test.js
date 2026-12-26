@@ -111,11 +111,34 @@ describe('room lifecycle over the real server', () => {
   });
 
   test('a guest cannot start the game', async () => {
+    for (const player of [host, guest]) {
+      const changed = once(host, 'player_ready_changed');
+      player.emit('player_ready');
+      expect(await changed).toMatchObject({ playerId: player.id, ready: true });
+    }
     let started = false;
     host.once('game_started', () => { started = true; });
     guest.emit('start_game');
     await new Promise((r) => setTimeout(r, 300));
     expect(started).toBe(false);
+  });
+
+  test('cancelling readiness blocks the host until the guest is ready again', async () => {
+    const cancelled = once(host, 'player_ready_changed');
+    guest.emit('player_ready', { ready: false });
+    expect(await cancelled).toMatchObject({ playerId: guest.id, ready: false });
+
+    let started = false;
+    host.once('game_started', () => { started = true; });
+    host.emit('start_game');
+    const restored = once(host, 'player_ready_changed');
+    host.emit('player_ready', { ready: true });
+    await restored;
+    expect(started).toBe(false);
+
+    const ready = once(host, 'player_ready_changed');
+    guest.emit('player_ready', { ready: true });
+    expect(await ready).toMatchObject({ playerId: guest.id, ready: true });
   });
 
   test('the host starts the game and both clients get the same level', async () => {
