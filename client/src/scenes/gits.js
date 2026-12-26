@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp, propInfo, setPropScale } from '../entities/props';
 import { COL, floorUnder } from './blockKinds';
 import { playWorldSfx, SFX } from '../audio/sfx';
 
@@ -211,7 +211,7 @@ export default class Gits {
   _make(kind, x, y, flags) {
     const tommy = kind === 'timmy' && flags === 2 && !!PROP_ANIMS.tommy;
     const frames = tommy ? PROP_ANIMS.tommy : PROP_ANIMS[SHEET[kind]];
-    const sprite = this._scene.add.image(x, y, frames[0]).setDepth(2);
+    const sprite = addProp(this._scene, x, y, frames[0]).setDepth(2);
     applyPropFrame(sprite, frames[0]);
     const g = {
       kind, sprite, frames, x, y, vx: 0, vy: 0, flags, state: 'locked', t: 0,
@@ -385,9 +385,8 @@ export default class Gits {
       applyPropFrame(g.sprite, g.frames[Math.min(g.frame, g.frames.length - 1)]);
       // the squash (+0x50 wider, +0x52 lower), drawn as a stretch
       if (g.kind === 'timmy' || g.kind === 'king') {
-        const w = g.sprite.width;
-        const h = g.sprite.height;
-        g.sprite.setScale((w + (g.squashW || 0)) / w, Math.max(1, h + (g.squashH || 0)) / h);
+        const { w, h } = propInfo(g.sprite);
+        setPropScale(g.sprite, (w + (g.squashW || 0)) / w, Math.max(1, h + (g.squashH || 0)) / h);
       }
     });
     this.collected += taken;
@@ -408,7 +407,7 @@ export default class Gits {
     if (g.squashH) g.squashH = ease(g.squashH);
     if (g.squashW) g.squashW = ease(g.squashW);
     if (['hoovered', 'dying', 'crushed'].includes(g.state)) return false;
-    const h = g.sprite.height;
+    const h = propInfo(g.sprite).h;
     const c = this._w.crusher(g.x - HALF_W, g.x + HALF_W, g.y - h, g.y);
     if (!c) return false;
     const air = g.state === 'fall' || g.state === 'hop'
@@ -436,7 +435,7 @@ export default class Gits {
    * and it dies, thrown up at -3.5 px/tick.
    */
   _crushedStep(g) {
-    const h = g.sprite.height;
+    const h = propInfo(g.sprite).h;
     const c = this._w.crusher(g.x - HALF_W, g.x + HALF_W, g.y - h - CRUSH_LIMIT, g.y);
     let dead = !c || c.id !== g.crush.id;
     if (!dead) {
@@ -592,7 +591,7 @@ export default class Gits {
   _bonusStep(g) {
     if (g.state === 'swell') {
       const d = 1 << (g.t >> 1);
-      g.sprite.setScale(1 + d / 32);
+      setPropScale(g.sprite, 1 + d / 32);
       if (d > BONUS_BURST) {
         this._w.shake();
         playWorldSfx(SFX.BONUS_BURST, this._scene.cameras.main, g.x, g.y);    // bonus_swell
@@ -694,7 +693,7 @@ export default class Gits {
   _fireNeedles(g) {
     this._spkFrames = PROP_ANIMS.spk;
     NEEDLES.forEach(([vx, vy]) => {
-      const sprite = this._scene.add.image(g.x, g.y - 12, this._spkFrames[NEEDLE_FRAME]).setDepth(3);
+      const sprite = addProp(this._scene, g.x, g.y - 12, this._spkFrames[NEEDLE_FRAME]).setDepth(3);
       applyPropFrame(sprite, this._spkFrames[NEEDLE_FRAME]);
       const jitter = () => (Math.random() * 2 - 1) * NEEDLE_JITTER;
       sprite.setFlipX(vx < 0);
@@ -715,7 +714,7 @@ export default class Gits {
     const acc = g.kind === 'spike' ? WALK_ACC / 2 : WALK_ACC;
     if (g.state === 'struck') {
       // it stops and swells, then is gone with a shake
-      g.sprite.setScale(1 + g.t / STRUCK_TICKS / 2);
+      setPropScale(g.sprite, 1 + g.t / STRUCK_TICKS / 2);
       if (g.t >= STRUCK_TICKS) {
         this._w.shake();
         playWorldSfx(SFX.GIT_STRUCK, this._scene.cameras.main, g.x, g.y);   // git_struck_puff: the BLAM
@@ -1009,7 +1008,7 @@ export default class Gits {
     const s = g.sprite;
     s.x += (nozzle.x - s.x) / 4;
     s.y += (nozzle.y - s.y) / 4;
-    s.setScale(Math.max(0.1, 1 - g.t / 16));
+    setPropScale(s, Math.max(0.1, 1 - g.t / 16));
     return g.t >= 16;
   }
 

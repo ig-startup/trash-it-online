@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp, propKey } from '../entities/props';
 
 /**
  * The red, green and blue buttons (`.OB` classes 28-30, VA 0x1722b) — see
@@ -48,7 +48,7 @@ export default class Buttons {
     this._acc = 0;
     this.all = list.map((b) => {
       const frame = FRAME[b.colour] || 0;
-      const sprite = scene.add.image(b.x, b.y, PROP_ANIMS.button[frame]).setDepth(2);
+      const sprite = addProp(scene, b.x, b.y, PROP_ANIMS.button[frame]).setDepth(2);
       applyPropFrame(sprite, PROP_ANIMS.button[frame]);
       return {
         x: b.x, y: b.y, vy: 0, grounded: false, sprite, frame, pressed: false,
@@ -129,7 +129,7 @@ export default class Buttons {
       b.sprite.setVisible(!b.hidden);
       b.sprite.setPosition(b.x, b.y);
       const key = PROP_ANIMS.button[b.frame + (b.pressed ? 1 : 0)];
-      if (b.sprite.texture.key !== key) applyPropFrame(b.sprite, key);
+      if (propKey(b.sprite) !== key) applyPropFrame(b.sprite, key);
     });
   }
 

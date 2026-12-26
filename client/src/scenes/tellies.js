@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, PROP_FRAME_INFO, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, PROP_FRAME_INFO, applyPropFrame, addProp } from '../entities/props';
 import { COL } from './blockKinds';
 import { playWorldSfx, SFX } from '../audio/sfx';
 
@@ -44,9 +44,9 @@ export default class Tellies {
     this._acc = 0;
     this._ticks = 0;
     this.all = placed.map((t) => {
-      const pad = scene.add.image(t.x, t.y, PROP_ANIMS.telly[0]);
+      const pad = addProp(scene, t.x, t.y, PROP_ANIMS.telly[0]);
       applyPropFrame(pad, PROP_ANIMS.telly[0]);
-      const beam = scene.add.image(t.x, t.y, PROP_ANIMS.telly[10]).setVisible(false);
+      const beam = addProp(scene, t.x, t.y, PROP_ANIMS.telly[10]).setVisible(false);
       applyPropFrame(beam, PROP_ANIMS.telly[10]);
       // drawn added to what is behind it, like all template-flagged light
       // (template +0x18 bit 0x2000, VA 0x2d552)
@@ -219,7 +219,6 @@ export default class Tellies {
     t.pad.setPosition(t.x, t.y);
     t.beam.setPosition(t.x, t.y);
     const key = PROP_ANIMS.telly[t.frame];
-    t.pad.setTexture(key);
     applyPropFrame(t.pad, key);
     if (t.beamT < 0) {
       t.beam.setVisible(false);
@@ -228,7 +227,9 @@ export default class Tellies {
     const info = PROP_FRAME_INFO[PROP_ANIMS.telly[10]];
     const [w, h] = this._beamSize(t);
     // Its size offsets cut the frame down from the sides and the top.
-    t.beam.setCrop((info.w - w) / 2, info.h - h, Math.max(0, w), Math.max(0, h));
+    const scale = t.beam.width / info.w;
+    t.beam.setCrop((info.w - w) * scale / 2, (info.h - h) * scale,
+      Math.max(0, w) * scale, Math.max(0, h) * scale);
     t.beam.setVisible(w > 0 && h > 0);
   }
 

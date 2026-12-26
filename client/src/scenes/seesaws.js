@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp } from '../entities/props';
 import { playWorldSfx, SFX } from '../audio/sfx';
 
 /**
@@ -48,7 +48,7 @@ export default class Seesaws {
     this.all = placed.map((p) => {
       const anim = PROP_ANIMS[p.big ? 'bcsaw' : 'csaw'];
       const y = floorBelow(p.x, p.y);
-      const sprite = scene.add.image(p.x, y, anim[p.tilt]).setDepth(1);
+      const sprite = addProp(scene, p.x, y, anim[p.tilt]).setDepth(1);
       applyPropFrame(sprite, anim[p.tilt]);
       return { sprite, anim, x: p.x, y, down: p.tilt === 0 ? 0 : 1, riders: [null, null] };
     });

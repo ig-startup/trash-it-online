@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp, setPropScale } from '../entities/props';
 import { floorUnder } from './blockKinds';
 import { playSfx, playWorldSfx, stopSfx, SFX } from '../audio/sfx';
 
@@ -94,7 +94,7 @@ export default class Ufos {
   _start() {
     const jack = this._randomJack();
     if (!jack) return;
-    const sprite = this._scene.add.image(jack.x, jack.y - START_ABOVE, PROP_ANIMS.ufo[F.LEVEL])
+    const sprite = addProp(this._scene, jack.x, jack.y - START_ABOVE, PROP_ANIMS.ufo[F.LEVEL])
       .setDepth(6);
     const p = this._p;
     const u = {
@@ -380,7 +380,7 @@ export default class Ufos {
       if (u.t > BEAM_LIFT_AFTER && this._seen(u)) playWorldSfx(SFX.UFO_BEAM, this._scene.cameras.main, u.x, u.y);
     }
     if (!t.active || this._w.loose.isBusy(t)) {
-      if (t.active) { t.setScale(1); t.setData('beamed', false); }
+      if (t.active) { setPropScale(t, 1); t.setData('beamed', false); }
       u.timmy = null;
       this._go(u, 'roam');
       return;
@@ -388,7 +388,7 @@ export default class Ufos {
     if (u.t > BEAM_LIFT_AFTER) {
       t.y -= 1;
       const thin = Math.max(0.2, 1 - (u.t >> 4) / 16);
-      t.setScale(thin, 1);
+      setPropScale(t, thin, 1);
     }
     if (t.y < u.y + TAKEN_AT) {
       t.destroy();
@@ -454,7 +454,7 @@ export default class Ufos {
     if (u.t === 1) {
       u.frame = F.WRECK;
       u.stolen = (u.stolen + 1) >> 1;
-      if (u.timmy && u.timmy.active) { u.timmy.setScale(1); u.timmy.setData('beamed', false); }
+      if (u.timmy && u.timmy.active) { setPropScale(u.timmy, 1); u.timmy.setData('beamed', false); }
       u.timmy = null;
     }
     if (u.t % 4 === 0) this._spark(u);
@@ -510,9 +510,9 @@ export default class Ufos {
   // ── pieces ───────────────────────────────────────────────────────────────
 
   _bit(frame, x, y, vx, vy, opts) {
-    const s = this._scene.add.image(x, y, PROP_ANIMS.ufo[frame]).setDepth(5);
+    const s = addProp(this._scene, x, y, PROP_ANIMS.ufo[frame]).setDepth(5);
     applyPropFrame(s, PROP_ANIMS.ufo[frame]);
-    if (opts.stretch) s.setScale(1, opts.stretch);
+    if (opts.stretch) setPropScale(s, 1, opts.stretch);
     this._bits.push({ s, x, y, vx, vy, age: 0, ...opts });
   }
 

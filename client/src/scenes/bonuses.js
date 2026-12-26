@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp, propInfo, setPropScale } from '../entities/props';
 import { playSfx, playWorldSfx, SFX } from '../audio/sfx';
 
 /**
@@ -77,7 +77,7 @@ export default class Bonuses {
 
   _image(sheet, i, x, y, depth = 2) {
     const key = PROP_ANIMS[sheet][i];
-    const sprite = this._scene.add.image(x, y, key).setDepth(depth);
+    const sprite = addProp(this._scene, x, y, key).setDepth(depth);
     applyPropFrame(sprite, key);
     return sprite;
   }
@@ -170,8 +170,8 @@ export default class Bonuses {
     this.dispensers.forEach((d) => {
       d.body.setPosition(d.x, d.y);
       d.lid.setPosition(d.x, d.y);
-      d.body.setScale(1 + d.w / 256, 1 + d.h / 256);
-      d.lid.setScale(1 + d.w / 256, 1 + d.h / 256);
+      setPropScale(d.body, 1 + d.w / 256, 1 + d.h / 256);
+      setPropScale(d.lid, 1 + d.w / 256, 1 + d.h / 256);
     });
   }
 
@@ -209,7 +209,7 @@ export default class Bonuses {
       if (touches(p.sprite)) {
         // a puff where it was (jack_touch_clock 0x12096,
         // jack_touch_super_hoover 0x1b48c)
-        if (this._w.puff && p.kind !== 'bubble') this._w.puff(p.x, p.y, p.sprite.width, p.sprite.height);
+        if (this._w.puff && p.kind !== 'bubble') this._w.puff(p.x, p.y, propInfo(p.sprite).w, propInfo(p.sprite).h);
         if (p.kind === 'clock') { this._w.addTime(CLOCK_SECONDS); playSfx(SFX.CLOCK_TAKEN); }
         if (p.kind === 'hoover') {
           this._w.superHoover(SUPER_HOOVER_TICKS);
@@ -249,7 +249,7 @@ export default class Bonuses {
       const by = touches(p.sprite);
       if (by) {
         // a puff where it was, sparks round him (jack_touch_panel 0x1bacb)
-        if (this._w.puff) this._w.puff(p.x, p.y, p.sprite.width, p.sprite.height);
+        if (this._w.puff) this._w.puff(p.x, p.y, propInfo(p.sprite).w, propInfo(p.sprite).h);
         p.sprite.destroy();
         p.twinkle.destroy();
         this.panels.splice(i, 1);

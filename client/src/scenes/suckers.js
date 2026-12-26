@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { PROP_ANIMS, applyPropFrame } from '../entities/props';
+import { PROP_ANIMS, applyPropFrame, addProp } from '../entities/props';
 import { playWorldSfx, SFX } from '../audio/sfx';
 
 /**
@@ -46,9 +46,9 @@ export default class Suckers {
     this._loose = loose;
     this._acc = 0;
     this.all = placed.map((p) => {
-      const base = scene.add.image(p.x, p.y, PROP_ANIMS.sucker[0]);
+      const base = addProp(scene, p.x, p.y, PROP_ANIMS.sucker[0]);
       applyPropFrame(base, PROP_ANIMS.sucker[0]);
-      const cup = scene.add.image(p.x, p.y, PROP_ANIMS.sucker[1]);
+      const cup = addProp(scene, p.x, p.y, PROP_ANIMS.sucker[1]);
       applyPropFrame(cup, PROP_ANIMS.sucker[1]);
       const handle = loose.add(base, 'sucker');
       return {
