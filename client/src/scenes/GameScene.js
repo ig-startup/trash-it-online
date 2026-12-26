@@ -2428,7 +2428,7 @@ export default class GameScene extends Phaser.Scene {
         // The first movement packet can arrive before a remote sprite exists.
         const player = this._players.find((p) => p.id === playerId);
         const color = player?.color || PLAYER_COLORS[this.remotePlayers.size % PLAYER_COLORS.length];
-        rp = new RemotePlayer(this, x, y, color, playerId, playerId);
+        rp = new RemotePlayer(this, x, y, color, playerId, player?.name || playerId);
         this.remotePlayers.set(playerId, rp);
       }
       rp.applyUpdate({ x, y, state, dir });
