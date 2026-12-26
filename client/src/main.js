@@ -31,6 +31,7 @@ class BootScene extends Phaser.Scene {
 const config = {
   type: Phaser.AUTO,
   antialias: true,
+  antialiasGL: false,
   mipmapFilter: 'LINEAR_MIPMAP_LINEAR',
   roundPixels: false,
   width: WIDTH * DENSITY,
