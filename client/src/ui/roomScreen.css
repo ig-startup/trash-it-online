@@ -74,6 +74,17 @@
 .room-screen [name=code] { text-align: center; letter-spacing: .15em; text-transform: uppercase; }
 .room-screen .message { text-align: center; margin-top: 16px; color: #ffb095; min-height: 20px; }
 .room-screen .build { text-align: right; font-size: 11px; color: #c1b6ab; }
+.room-screen footer { align-items: center; justify-content: space-between; }
+.room-screen .quality { display: flex; align-items: center; gap: 10px; }
+.room-screen .quality select {
+  background: #403832;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
 .room-screen .lobby { max-width: 590px; }
 .room-screen .lobby h1 { font-size: clamp(32px, 8vw, 54px); }
 .room-screen .code { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
