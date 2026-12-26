@@ -1,4 +1,4 @@
-import { WIDTH, HEIGHT, DENSITY, layoutCamera } from '../display';
+import { WIDTH, HEIGHT, DENSITY, layoutCamera, quality, resizeCanvas, AdaptiveResolution } from '../display';
 import Phaser from 'phaser';
 import Player from '../entities/Player.js';
 import RemotePlayer from '../entities/RemotePlayer.js';
@@ -810,13 +810,12 @@ export default class GameScene extends Phaser.Scene {
     // the level, scaled to the canvas width, and the HUD gets the strip
     // below it, on its own camera with a fixed scale.
     const zoom = WIDTH / VIEW_WIDTH;
-    this.cameras.main
-      .setViewport(0, 0, WIDTH * DENSITY, VIEW_HEIGHT * zoom * DENSITY)
-      .setZoom(zoom * DENSITY);
+    this._sizeWorldCamera();
     this._cam = null;
     this._updateCamera(0);
     this._uiCam = layoutCamera(this.cameras.add())
       .setName('hud');
+    this._resolution = quality === 'auto' ? new AdaptiveResolution() : null;
     // World objects, those made so far and every one made later, stay off
     // the HUD camera; _hud() moves an object to it.
     this._uiCam.ignore(this.children.list);
@@ -1030,6 +1029,14 @@ export default class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     if (!this._jacks) return;
+    if (this._resolution && !this._held && !this._over) {
+      const density = this._resolution.sample(this.game.loop.rawDelta);
+      if (density !== DENSITY) {
+        resizeCanvas(this.game, density);
+        this._sizeWorldCamera();
+        layoutCamera(this._uiCam);
+      }
+    }
     this._keys.pollGamepads();
     if (this._countdown) this._countdown.update(delta);
     this._tickClock(delta);
@@ -1298,6 +1305,11 @@ export default class GameScene extends Phaser.Scene {
   /** The Jacks still in the level: not yet rung, not looking on. */
   _liveJacks() {
     return this._jacks.filter((j) => !j.rang);
+  }
+
+  _sizeWorldCamera() {
+    const width = WIDTH * DENSITY;
+    this.cameras.main.setViewport(0, 0, width, VIEW_HEIGHT * width / VIEW_WIDTH);
   }
 
   /**
@@ -2135,6 +2147,7 @@ export default class GameScene extends Phaser.Scene {
   /** Esc: the game stops under the pause menu (pause_game 0x1007c). */
   _pause() {
     if (this._over || this._quitting) return;
+    this._resolution?.reset();
     this.scene.pause();
     this._stopMotors();
     pauseMusic();
