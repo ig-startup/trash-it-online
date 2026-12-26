@@ -1,3 +1,4 @@
+import { WIDTH, HEIGHT, DENSITY, layoutCamera } from '../display';
 import Phaser from 'phaser';
 import Player from '../entities/Player.js';
 import RemotePlayer from '../entities/RemotePlayer.js';
@@ -165,7 +166,9 @@ export default class GameScene extends Phaser.Scene {
   }
 
   preload() {
-    preloadRealJackFrames(this);
+    preloadRealJackFrames(this, this._local
+      ? this._players.map((player) => player.color || PLAYER_COLORS[0])
+      : undefined);
     preloadProps(this);
     // Every Jack swings the same hammer: a battle level names its own
     // (the guitar in a tie-break); the story starts on the sledge v1.
@@ -805,14 +808,14 @@ export default class GameScene extends Phaser.Scene {
     // to its top 200 lines (the sprite blitter, VA 0x34ed8, stops at x 0x140 and y 200);
     // the rest is the panel. So the world camera shows exactly 320x200 of
     // the level, scaled to the canvas width, and the HUD gets the strip
-    // below it, on a camera of its own that does not zoom.
-    const zoom = this.scale.width / VIEW_WIDTH;
+    // below it, on its own camera with a fixed scale.
+    const zoom = WIDTH / VIEW_WIDTH;
     this.cameras.main
-      .setViewport(0, 0, this.scale.width, VIEW_HEIGHT * zoom)
-      .setZoom(zoom);
+      .setViewport(0, 0, WIDTH * DENSITY, VIEW_HEIGHT * zoom * DENSITY)
+      .setZoom(zoom * DENSITY);
     this._cam = null;
     this._updateCamera(0);
-    this._uiCam = this.cameras.add(0, 0, this.scale.width, this.scale.height)
+    this._uiCam = layoutCamera(this.cameras.add())
       .setName('hud');
     // World objects, those made so far and every one made later, stay off
     // the HUD camera; _hud() moves an object to it.
@@ -826,9 +829,9 @@ export default class GameScene extends Phaser.Scene {
 
     // ── HUD ───────────────────────────────────────────────────────────────────
     const panelTop = VIEW_HEIGHT * zoom;
-    const panelH = this.scale.height - panelTop;
-    this._hud(this.add.rectangle(this.scale.width / 2, panelTop + panelH / 2,
-      this.scale.width, panelH, 0x111122));
+    const panelH = HEIGHT - panelTop;
+    this._hud(this.add.rectangle(WIDTH / 2, panelTop + panelH / 2,
+      WIDTH, panelH, 0x111122));
 
     // Timer — centered in the panel. Online the server keeps the clock; at
     // one keyboard this scene does, a second per 60 ticks (VA 0x19dce) from
@@ -891,7 +894,7 @@ export default class GameScene extends Phaser.Scene {
     });
 
     // Small room/mode debug line — panel bottom right
-    this._modeText = this._hud(this.add.text(784, this.scale.height - 4,
+    this._modeText = this._hud(this.add.text(784, HEIGHT - 4,
       `${this._modeLabel()} | ${this._roomCode}`, {
         fontSize: '11px',
         color: '#555555',
@@ -933,7 +936,7 @@ export default class GameScene extends Phaser.Scene {
       }).setDepth(10).setVisible(false));
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this._stopMotors());
     }
-    this._bonusStatus = this._hud(this.add.text(this.scale.width / 2, panelTop + 78, '', {
+    this._bonusStatus = this._hud(this.add.text(WIDTH / 2, panelTop + 78, '', {
       fontSize: '14px',
       color: '#bdf8e8',
     }).setOrigin(0.5, 0).setDepth(10));
@@ -944,7 +947,7 @@ export default class GameScene extends Phaser.Scene {
     this._showTrash();
     this._showBins();
 
-    this._debugText =this._hud(this.add.text(220, this.scale.height - 4, '', {
+    this._debugText =this._hud(this.add.text(220, HEIGHT - 4, '', {
       fontSize: '11px',
       color: '#556655',
     }).setOrigin(0, 1));
@@ -994,7 +997,7 @@ export default class GameScene extends Phaser.Scene {
       this._flashBonus(`ТАЙ-БРЕЙК: ${this._active.map((id) => this._nameOf(id)).join(' и ')}`);
     }
     if (this._arcade) {
-      this._hud(this.add.text(this.scale.width / 2, 12, missionText(this._arcade.entry.mission), {
+      this._hud(this.add.text(WIDTH / 2, 12, missionText(this._arcade.entry.mission), {
         fontSize: '14px',
         color: '#ffffff',
         backgroundColor: '#182435',
@@ -1357,7 +1360,7 @@ export default class GameScene extends Phaser.Scene {
       ? (left + right) / 2
       : Phaser.Math.Clamp(this._cam.x, left + half, right - half);
     const cam = this.cameras.main;
-    cam.setZoom(this.scale.width / this._cam.width);
+    cam.setZoom(WIDTH * DENSITY / this._cam.width);
     cam.centerOn(x, this._cam.y);
     if (this._backdrop) this._backdrop.tilePositionX = -x * 0.35;
   }
@@ -1420,8 +1423,8 @@ export default class GameScene extends Phaser.Scene {
   /** A word in the middle of the panel for a moment — a bonus taken. */
   _flashBonus(text, ms = 1200) {
     // at the foot of the play field, clear of the clock in the panel
-    const y = VIEW_HEIGHT * (this.scale.width / VIEW_WIDTH) - 40;
-    const t = this._hud(this.add.text(this.scale.width / 2, y, text, {
+    const y = VIEW_HEIGHT * (WIDTH / VIEW_WIDTH) - 40;
+    const t = this._hud(this.add.text(WIDTH / 2, y, text, {
       fontFamily: 'monospace', fontSize: '22px', fill: '#ffee55', stroke: '#000000', strokeThickness: 4,
     }).setOrigin(0.5).setDepth(1000));
     this.tweens.add({ targets: t, alpha: 0, y: t.y - 20, duration: ms, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
@@ -2284,7 +2287,8 @@ export default class GameScene extends Phaser.Scene {
    */
   showResultOverlay(title, subtitle, options = {}) {
     this._stopMotors();
-    const { width, height } = this.scale;
+    const width = WIDTH;
+    const height = HEIGHT;
     const cx = width / 2;
     const cy = height / 2;
 
@@ -2398,8 +2402,9 @@ export default class GameScene extends Phaser.Scene {
 
       let rp = this.remotePlayers.get(playerId);
       if (!rp) {
-        // Unknown player appeared — create on the fly
-        const color = PLAYER_COLORS[this.remotePlayers.size % PLAYER_COLORS.length];
+        // The first movement packet can arrive before a remote sprite exists.
+        const player = this._players.find((p) => p.id === playerId);
+        const color = player?.color || PLAYER_COLORS[this.remotePlayers.size % PLAYER_COLORS.length];
         rp = new RemotePlayer(this, x, y, color, playerId, playerId);
         this.remotePlayers.set(playerId, rp);
       }

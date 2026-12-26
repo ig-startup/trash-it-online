@@ -1,3 +1,4 @@
+import { WIDTH, layoutCamera } from '../display';
 import Phaser from 'phaser';
 import SocketManager from '../network/SocketManager.js';
 import BATTLES from '../../../shared/battles.json';
@@ -49,7 +50,8 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   create() {
-    const { width } = this.scale;
+    layoutCamera(this.cameras.main);
+    const width = WIDTH;
     const cx = width / 2;
     const sm = SocketManager.getInstance();
 
@@ -186,7 +188,7 @@ export default class LobbyScene extends Phaser.Scene {
   _renderPlayerList() {
     this._playerListContainer.removeAll(true);
 
-    const { width } = this.scale;
+    const width = WIDTH;
     const cx = width / 2;
     const itemH = 44;
 

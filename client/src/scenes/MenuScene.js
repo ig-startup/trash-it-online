@@ -1,3 +1,4 @@
+import { WIDTH, HEIGHT, layoutCamera } from '../display';
 import Phaser from 'phaser';
 import SocketManager from '../network/SocketManager.js';
 import { PLAYER_COLORS } from '../../../shared/constants.mjs';
@@ -42,7 +43,9 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   create() {
-    const { width, height } = this.scale;
+    layoutCamera(this.cameras.main);
+    const width = WIDTH;
+    const height = HEIGHT;
     const cx = width / 2;
 
     const sm = SocketManager.getInstance();

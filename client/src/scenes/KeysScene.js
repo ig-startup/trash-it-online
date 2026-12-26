@@ -1,3 +1,4 @@
+import { WIDTH, layoutCamera } from '../display';
 import Phaser from 'phaser';
 import { PLAYER_COLORS } from '../../../shared/constants.mjs';
 import {
@@ -21,7 +22,8 @@ export default class KeysScene extends Phaser.Scene {
   }
 
   create() {
-    const { width } = this.scale;
+    layoutCamera(this.cameras.main);
+    const width = WIDTH;
     const cx = width / 2;
     this._sets = loadKeySets();
     this._waiting = null;

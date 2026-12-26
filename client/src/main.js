@@ -1,3 +1,4 @@
+import { WIDTH, HEIGHT, DENSITY } from './display';
 import Phaser from 'phaser';
 import MenuScene from './scenes/MenuScene.js';
 import LobbyScene from './scenes/LobbyScene.js';
@@ -29,11 +30,12 @@ class BootScene extends Phaser.Scene {
 
 const config = {
   type: Phaser.AUTO,
-  // Every texture here is 1997 pixel art; without this the browser
-  // smooths it and the brickwork turns to mush.
-  pixelArt: true,
-  width: 800,
-  height: 600,
+  antialias: true,
+  antialiasGL: false,
+  mipmapFilter: 'LINEAR_MIPMAP_LINEAR',
+  roundPixels: false,
+  width: WIDTH * DENSITY,
+  height: HEIGHT * DENSITY,
   backgroundColor: '#1a1a2e',
   physics: {
     default: 'arcade',

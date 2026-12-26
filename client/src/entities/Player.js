@@ -644,9 +644,10 @@ export default class Player extends Phaser.Physics.Arcade.Image {
     const flip = this._facingLeft;
     this.art.setPosition(this.x, this.y);
     this.art.setFlipX(flip);
-    Player._anchor(this.art, JACK_FRAME_INFO[this.art.texture.key + '|' + this.art.frame.name]
-      || JACK_FRAME_INFO[this.art.texture.key], flip);
-    this.art.setScale(JACK_SCALE * this._squashX, JACK_SCALE * this._squashY);
+    const info = JACK_FRAME_INFO[`${this.art.texture.key}|${this.art.frame.name}`];
+    Player._anchor(this.art, info, flip);
+    const textureScale = info ? this.art.frame.width / info.w : 1;
+    this.art.setScale(JACK_SCALE * this._squashX / textureScale, JACK_SCALE * this._squashY / textureScale);
     // Hurt, he blinks while he cannot be hurt again — fast, then for the
     // last 100 ticks slower (VA 0x2ba0f).
     const clock = Math.floor(this.scene.time.now / TICK_MS);
