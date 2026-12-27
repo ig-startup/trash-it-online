@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { addProp, applyPropFrame, PROP_ANIMS, setPropScale } from '../entities/props';
+import { playWorldSfx, SFX } from '../audio/sfx';
 import { hammerKey, hammerFrameInfo, hammerScale } from '../entities/hammers';
 
 /**
@@ -62,6 +64,7 @@ export default class LooseHammer {
     this.active = true;
     this._timer = 0;
     this._acc = 0;
+    this._sparks = [];
     this.sprite = scene.add.image(this.x, this.y, hammerKey(this.stats), String(this.frame))
       .setScale(hammerScale(scene)).setDepth(DEPTH);
     this._draw();
@@ -93,6 +96,7 @@ export default class LooseHammer {
       this.busy = true;
       this._h.camTrack(this, CAM_RISE);
       this._h.shake();
+      playWorldSfx(SFX.STOMP, this._scene.cameras.main, this.x, this.y);
     }
     this._draw();
   }
@@ -127,9 +131,8 @@ export default class LooseHammer {
 
   /** hammer_out_pick_up (VA 0x22029): drawn over it, it is his again. */
   takenBack() {
-    this.active = false;
     this.mode = 'gone';
-    this.sprite.destroy();
+    this.destroy();
   }
 
   /** @param {number} delta ms */
@@ -140,6 +143,7 @@ export default class LooseHammer {
     while (this._acc >= tick && this.active) {
       this._acc -= tick;
       this._tick();
+      this._tickSparks();
     }
     this._draw();
   }
@@ -165,6 +169,7 @@ export default class LooseHammer {
       this.y += this.vy;
       this.vy += RISE_SLOW;
     }
+    if (this.vy < -2) this.spark(this.vy / 4);
     if (this.vy < -TURN_SPEED) return;
     const was = this._timer;
     this._timer -= 1;
@@ -243,6 +248,29 @@ export default class LooseHammer {
     return y >= this._h.ground ? this._h.ground : null;
   }
 
+  // Use the available fuse animation for both effects. Trail pieces stay
+  // where the hammer left them, while the sledge sparks inherit its speed.
+  spark(vy = 0) {
+    const sprite = addProp(this._scene, this.x, this.y, PROP_ANIMS.spark[0]).setDepth(DEPTH - 1);
+    applyPropFrame(sprite, PROP_ANIMS.spark[0]);
+    if (!vy) setPropScale(sprite, 2);
+    this._sparks.push({ sprite, vy, age: 0 });
+  }
+
+  _tickSparks() {
+    this._sparks = this._sparks.filter((piece) => {
+      piece.age += 1;
+      const frame = PROP_ANIMS.spark[Math.floor(piece.age / 3)];
+      if (!frame) {
+        piece.sprite.destroy();
+        return false;
+      }
+      piece.sprite.y += piece.vy;
+      applyPropFrame(piece.sprite, frame);
+      return true;
+    });
+  }
+
   _draw() {
     if (!this.sprite.active) return;
     this.sprite.setFrame(String(this.frame));
@@ -256,6 +284,8 @@ export default class LooseHammer {
 
   destroy() {
     this.active = false;
+    this._sparks.forEach(({ sprite }) => sprite.destroy());
+    this._sparks.length = 0;
     if (this.sprite.active) this.sprite.destroy();
   }
 }

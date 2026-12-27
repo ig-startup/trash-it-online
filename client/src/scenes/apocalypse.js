@@ -11,8 +11,7 @@
  * 0x157f7).
  *
  * The hammer itself is a LooseHammer (looseHammer.js) that this drives.
- * Left out: the trail of `APOCS.SPR` pieces the game strews behind it
- * (`apocalypse_trail`, 0x15ac8) — a picture only.
+ * The trail uses the available spark frames in place of APOCS.SPR.
  *
  * Positions in px, speeds in px a tick, stepped at the game's 60 Hz.
  */
@@ -101,6 +100,8 @@ export default class Apocalypse {
     this._until = 0;         // +0x72
     this._hold = { x: null, y: null, width: null };
     this._lock = { x: 0, y: 0, width: 0 };
+    this._trail = false;
+    this._trailTick = 0;
     this._drift = DIVE_DRIFT; // +0x4e
     this._vx = 0;
     this._vy = 0;
@@ -125,6 +126,11 @@ export default class Apocalypse {
   }
 
   _tick() {
+    // apocalypse_trail 0x15ac8: one piece every four ticks.
+    if (this._trail || this.mode === 'fly') {
+      if (this._trailTick % 4 === 0) this.hammer.spark();
+      this._trailTick += 1;
+    }
     switch (this.mode) {
       case 'script': this._script(); break;
       case 'fall': this._fall(); break;
@@ -196,7 +202,7 @@ export default class Apocalypse {
       case 12: this._holdXY(); this._holdWidth(); return false;
       case 13: this._holdWidth(); return false;
       case 14: return false;                                         // 0x28bfa4: nothing reads it
-      case 15: case 16: return false;                                // the trail on / off
+      case 15: case 16: this._trail = op === 15; return false;                                // the trail on / off
       default: return true;
     }
   }
@@ -239,6 +245,8 @@ export default class Apocalypse {
   /** apo_op_dive (0x15a7f): frame 0x4f and the steered dive. */
   _startDive() {
     this.hammer.frame = 0x4f;
+    this._trail = false;
+    this._trailTick = 0;
     this._drift = DIVE_DRIFT;
     this._flags |= F_DIVE;
   }
