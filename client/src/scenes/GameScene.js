@@ -1071,7 +1071,8 @@ export default class GameScene extends Phaser.Scene {
       this._jacks.forEach((j) => {
         if (!this._active.includes(j.data.id)) this._leaveLevel(j);
       });
-      this._flashBonus(`ТАЙ-БРЕЙК: ${this._active.map((id) => this._nameOf(id)).join(' и ')}`);
+      const names = this._active.map((id) => this._nameOf(id)).join(' и ');
+      this._flashBonus(this._arcade ? `ИГРАЕТ ${names}` : `ТАЙ-БРЕЙК: ${names}`);
     }
     if (this._arcade) {
       this._hud(this.add.text(WIDTH / 2, 12, missionText(this._arcade.entry.mission), {
@@ -2457,7 +2458,7 @@ export default class GameScene extends Phaser.Scene {
       battle: extra.battle || null,
       local: this._local,
       localBattle: this._localBattle,
-      arcade: this._arcade,
+      arcade: extra.arcade || this._arcade,
       story: this._story,
     });
   }
@@ -2541,7 +2542,7 @@ export default class GameScene extends Phaser.Scene {
       nextLevel, waitServer, toLobby, then,
     } = options;
     if (waitServer) {
-      keep(this._hud(this.add.text(cx, height - 40, 'Следующий уровень…', {
+      keep(this._hud(this.add.text(cx, height - 40, this._arcade ? 'Следующий ход…' : 'Следующий уровень…', {
         fontSize: '18px',
         color: '#aaaaaa',
       }).setOrigin(0.5).setDepth(101)));
@@ -2623,7 +2624,7 @@ export default class GameScene extends Phaser.Scene {
       [EVENTS.PLAYER_UPDATE, EVENTS.PLAYER_JOINED, EVENTS.PLAYER_LEFT,
         EVENTS.DEVICE, EVENTS.CARRY, EVENTS.OBJECT_DAMAGED, EVENTS.DYNAMITE_LIT, EVENTS.RUBBLE_CLEARED,
         EVENTS.OBJECT_DESTROYED, EVENTS.GAME_STARTED, EVENTS.LEVEL_COMPLETE, EVENTS.PLAYER_RANG,
-        EVENTS.LEVEL_FAILED, EVENTS.TIMER_TICK, EVENTS.BATTLE_OVER].forEach((e) => sm.off(e));
+        EVENTS.LEVEL_FAILED, EVENTS.TIMER_TICK, EVENTS.BATTLE_OVER, EVENTS.ARCADE_OVER].forEach((e) => sm.off(e));
     });
 
     sm.on(EVENTS.DEVICE, (event) => this._remoteDevice(event));
@@ -2689,8 +2690,25 @@ export default class GameScene extends Phaser.Scene {
       this.showResultOverlay(title, text, { toLobby: true });
     });
 
+    sm.on(EVENTS.ARCADE_OVER, ({ times }) => {
+      const rows = [...times].sort((a, b) => (a.time ?? Infinity) - (b.time ?? Infinity));
+      let place = 0;
+      const text = rows.map(({ id, time }, index) => {
+        if (!index || time !== rows[index - 1].time) place = index + 1;
+        return `${place}. ${this._nameOf(id)} — ${time === null ? '—' : formatTenths(time)}`;
+      }).join('\n');
+      this.showResultOverlay('ИТОГИ АРКАДЫ', text, { toLobby: true });
+    });
+
     // Level outcome overlays
     sm.on(EVENTS.LEVEL_COMPLETE, (data = {}) => {
+      if (data.arcade) {
+        this._over = true;
+        const { time } = data.arcade;
+        const name = this._nameOf(this._active[0]);
+        this.showResultOverlay(name, time === null ? 'ЗАЕЗД ПРЕРВАН' : formatTenths(time), { waitServer: true });
+        return;
+      }
       if (!data.battle) {
         this.showResultOverlay('КОМАНДА ПОБЕДИЛА!', 'Уровень пройден', { waitServer: true });
         return;
@@ -2704,7 +2722,10 @@ export default class GameScene extends Phaser.Scene {
     });
 
     // Timer tick — update HUD timer display
-    sm.on(EVENTS.TIMER_TICK, (data) => this._showClock(data?.timeLeft ?? 0));
+    sm.on(EVENTS.TIMER_TICK, (data) => {
+      if (this._arcade) this.timerText.setText(formatTenths(data.tenths));
+      else this._showClock(data?.timeLeft ?? 0);
+    });
 
     sm.on(EVENTS.OBJECT_DAMAGED, ({ objectId, hp }) => {
       const entry = this._destructibleMap.get(objectId);

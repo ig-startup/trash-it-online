@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import SocketManager from '../network/SocketManager.js';
+import { missionText } from '../battle/LocalArcade';
 import BATTLES from '../../../shared/battles.json';
 import { EVENTS } from '../../../shared/constants.mjs';
 import { roomScreen } from '../ui/roomScreen';
@@ -15,6 +16,7 @@ export default class LobbyScene extends Phaser.Scene {
     this._hostId = data.hostId;
     this._roomCode = data.roomCode;
     this._battleSet = 0;
+    this._arcadeRow = data.arcadeRow || 0;
   }
 
   create() {
@@ -39,7 +41,7 @@ export default class LobbyScene extends Phaser.Scene {
         </section>
       </article>
     `);
-    screen.querySelector('h2').textContent = this._mode === 'battle' ? 'Битва' : 'Кооп';
+    screen.querySelector('h2').textContent = ({ battle: 'Битва', arcade: 'Аркада', coop: 'Кооп' })[this._mode];
     screen.querySelector('strong').textContent = this._roomCode;
     const copy = screen.querySelector('.copy');
     copy.onclick = async () => {
@@ -56,7 +58,8 @@ export default class LobbyScene extends Phaser.Scene {
     this._start = screen.querySelector('.start');
     this._set = screen.querySelector('.set');
     this._set.onclick = () => {
-      this._battleSet = (this._battleSet + 1) % BATTLES.sets.length;
+      if (this._mode === 'arcade') this._arcadeRow = (this._arcadeRow + 1) % BATTLES.arcade.length;
+      else this._battleSet = (this._battleSet + 1) % BATTLES.sets.length;
       this._render();
     };
     this._ready.onclick = () => {
@@ -66,7 +69,7 @@ export default class LobbyScene extends Phaser.Scene {
     };
     this._start.onclick = () => {
       this._start.disabled = true;
-      sm.emit(EVENTS.START_GAME, { set: this._battleSet });
+      sm.emit(EVENTS.START_GAME, { set: this._battleSet, row: this._arcadeRow });
     };
     screen.querySelector('.leave').onclick = () => this.scene.start('MenuScene');
     const listeners = {
@@ -90,6 +93,7 @@ export default class LobbyScene extends Phaser.Scene {
           levelId: data.levelId,
           active: data.active || null,
           battle: data.battle || null,
+          arcade: data.arcade || null,
           players: this._players,
           mode: this._mode,
           hostId: this._hostId,
@@ -129,8 +133,12 @@ export default class LobbyScene extends Phaser.Scene {
     const allReady = this._players.every((p) => p.ready);
     this._start.hidden = !sm.isHost;
     this._start.disabled = !allReady;
-    this._set.hidden = !sm.isHost || this._mode !== 'battle';
+    this._set.hidden = !sm.isHost || !['arcade', 'battle'].includes(this._mode);
     this._set.textContent = `Набор ${this._battleSet + 1} из ${BATTLES.sets.length} · ${BATTLES.sets[this._battleSet].length} ур.`;
+    if (this._mode === 'arcade') {
+      const entry = BATTLES.arcade[this._arcadeRow];
+      this._set.textContent = `${entry.level.slice(6)} · ${missionText(entry.mission)}`;
+    }
     this._status.textContent = this._players.length === 1 ? 'Отправьте код друзьям, чтобы они присоединились'
       : !allReady ? 'Ждём готовности игроков'
         : sm.isHost ? 'Все готовы' : 'Ждём запуска игры';

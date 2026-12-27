@@ -45,6 +45,7 @@ class GameRoom {
      * @type {null|{set: number, levels: object[], index: number, points: Object<string, number>, tieBreak: boolean}}
      */
     this.battle = null;
+    this.arcade = null;
 
     /** Called when the level ends by itself — the clock in a battle. */
     this.onLevelEnd = null;
@@ -122,6 +123,18 @@ class GameRoom {
     this.active = active ? new Set(active) : null;
     this.state = 'playing';
 
+    if (this.arcade) {
+      this.arcade.started = Date.now();
+      this.timer = setInterval(() => {
+        const tenths = this.arcadeTime();
+        this._emit(EVENTS.TIMER_TICK, { tenths });
+        if (tenths >= 36000) {
+          this._endLevel(true);
+          this.onLevelEnd?.();
+        }
+      }, 100);
+      return;
+    }
     // Tick every second
     this.timer = setInterval(() => {
       this.timeLeft--;
@@ -198,6 +211,13 @@ class GameRoom {
     this._clearTimer();
     this.state = 'ended';
     const places = [...this.rung];
+    if (this.arcade) {
+      const a = this.arcade;
+      const time = timeout ? null : this.arcadeTime();
+      a.times.push({ id: a.players[a.current], time });
+      this._emit(EVENTS.LEVEL_COMPLETE, { arcade: { times: a.times, time } });
+      return;
+    }
     if (!this.battle) {
       this._emit(EVENTS.LEVEL_COMPLETE, { winnerId: null, places });
       return;
@@ -213,6 +233,29 @@ class GameRoom {
       winnerId: null, places, award, points: { ...b.points }, timeout,
       battle: { level: b.index + 1, of: b.levels.length, tieBreak: b.tieBreak },
     });
+  }
+
+  /** Each connected player takes one turn on the chosen arcade level. */
+  startArcade(row) {
+    const index = Number.isInteger(row) && BATTLES.arcade[row] ? row : 0;
+    this.arcade = { entry: BATTLES.arcade[index], players: [...this.players.keys()], current: 0, times: [] };
+    return this.arcadeStep();
+  }
+
+  arcadeTime() {
+    return Math.min(36000, Math.max(0, Math.floor((Date.now() - this.arcade.started) / 100)));
+  }
+
+  arcadeStep() {
+    const a = this.arcade;
+    while (a.current < a.players.length && !this.players.has(a.players[a.current])) a.current += 1;
+    if (a.current === a.players.length) return { over: true, times: a.times };
+    const times = a.times.map((item) => item.time).filter((time) => time !== null);
+    return {
+      level: a.entry.level, active: [a.players[a.current]],
+      arcade: { entry: a.entry, teams: a.players.length, current: a.current,
+        best: times.length ? Math.min(...times) : null },
+    };
   }
 
   /**
@@ -265,7 +308,7 @@ class GameRoom {
    * @param {number} seconds
    */
   addTime(seconds) {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' || this.arcade) return;
     const add = Math.max(0, Math.min(600, Math.floor(Number(seconds) || 0)));
     if (!add) return;
     this.timeLeft += add;
