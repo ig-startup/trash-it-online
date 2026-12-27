@@ -183,6 +183,7 @@ export default class MenuScene extends Phaser.Scene {
       this.scene.start('LobbyScene', {
         roomCode: data.code,
         mode: this._selectedMode,
+        arcadeRow: this._arcadeRow,
         hostId: data.playerId,
         players: [
           {
@@ -250,7 +251,7 @@ export default class MenuScene extends Phaser.Scene {
     level.textContent = `${row.level.replace('level_', '')} · ${missionText(row.mission)}`;
     teams.textContent = `Команд: ${this._arcadeTeams}`;
     const create = this._createButton;
-    create.disabled = !['coop', 'battle'].includes(this._selectedMode);
+    create.disabled = !['coop', 'battle', 'arcade'].includes(this._selectedMode);
     create.textContent = create.disabled ? 'Только за одним компьютером' : 'Создать комнату';
   }
 

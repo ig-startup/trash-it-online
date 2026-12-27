@@ -40,6 +40,17 @@ function loadLevel(id) {
 function moveOn(room) {
   setTimeout(() => {
     if (!rooms.findRoom(room.code)) return; // room closed in the meantime
+    if (room.arcade) {
+      room.arcade.current += 1;
+      const step = room.arcadeStep();
+      if (step.over) {
+        io.to(room.code).emit(EVENTS.ARCADE_OVER, { times: step.times });
+        room.state = 'lobby';
+        room.players.forEach((player) => { player.ready = false; });
+        room.arcade = null;
+      } else startLevel(room, step.level, step);
+      return;
+    }
     if (room.battle) {
       const step = room.nextBattleStep();
       if (step.over) {
@@ -68,6 +79,7 @@ function startLevel(room, levelId, step = {}) {
   io.to(room.code).emit(EVENTS.GAME_STARTED, {
     levelId,
     active: step.active || null,
+    arcade: step.arcade || null,
     battle: b ? {
       set: b.set, level: b.index + 1, of: b.levels.length, tieBreak: b.tieBreak,
       hammer: step.hammer, points: { ...b.points },
@@ -224,7 +236,10 @@ io.on('connection', (socket) => {
     // level_0A is converted straight from the original game's own files
     // (scripts/export_level.py); 'level_01' is the hand-built MVP level.
     room.onLevelEnd = () => moveOn(room);
-    if (room.mode === 'battle') {
+    if (room.mode === 'arcade') {
+      const first = room.startArcade(data.row);
+      startLevel(room, first.level, first);
+    } else if (room.mode === 'battle') {
       // The host picks one of the original's five battle sets.
       const first = room.startBattle(data.set);
       startLevel(room, first.level, first);
@@ -286,7 +301,10 @@ io.on('connection', (socket) => {
     }
 
     // The bell may have been waiting for nobody but them.
-    if (room && room.players.size > 0 && room.finishIfAllRang()) moveOn(room);
+    if (room?.arcade && room.state === 'playing' && room.active.has(socket.id)) {
+      room._endLevel(true);
+      if (room.players.size) moveOn(room);
+    } else if (room && room.players.size > 0 && room.finishIfAllRang()) moveOn(room);
     console.log(`[disconnect] socket=${socket.id}`);
   });
 });

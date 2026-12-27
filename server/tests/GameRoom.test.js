@@ -91,6 +91,26 @@ describe('GameRoom', () => {
   });
 
   // -----------------------------------------------------------------------
+  test('arcade plays one turn per player and keeps the best time', () => {
+    room.addPlayer({ id: 'player-2' });
+    const first = room.startArcade(1);
+    expect(first).toMatchObject({ level: 'level_1K', active: ['player-1'] });
+    room.startGame(LEVEL_DATA, first.active);
+    jest.advanceTimersByTime(1350);
+    expect(room.handleBellHit('player-2')).toBe(false);
+    expect(room.handleBellHit('player-1')).toBe(true);
+    room.arcade.current += 1;
+    const second = room.arcadeStep();
+    expect(second).toMatchObject({ active: ['player-2'], arcade: { best: 13 } });
+    room.startGame(LEVEL_DATA, second.active);
+    jest.advanceTimersByTime(2500);
+    expect(room.handleBellHit('player-2')).toBe(true);
+    room.arcade.current += 1;
+    expect(room.arcadeStep()).toEqual({
+      over: true, times: [{ id: 'player-1', time: 13 }, { id: 'player-2', time: 25 }],
+    });
+  });
+
   // Test 5: bell_hit in coop → level_complete with winnerId=null
   // -----------------------------------------------------------------------
   test('should handle bell_hit in coop mode', () => {
