@@ -249,6 +249,8 @@ io.on('connection', (socket) => {
       y,
       state,
       dir,
+      carry: Number.isFinite(data.carry?.x) && Number.isFinite(data.carry?.y)
+        ? { x: data.carry.x, y: data.carry.y } : null,
     });
   });
 
@@ -265,8 +267,24 @@ io.on('connection', (socket) => {
   socket.on(EVENTS.OBJECT_HIT, (data = {}) => {
     const room = rooms.getPlayerRoom(socket.id);
     if (!room) return;
-    room.handleObjectHit(socket.id, data.objectId, data.force);
+    if (data.levelId && data.levelId !== room.levelId) return;
+    room.handleObjectHit(socket.id, data.objectId, data.force, data.mask);
     console.log(`[object_hit] room=${room.code} socket=${socket.id} objectId=${data.objectId}`);
+  });
+
+  socket.on(EVENTS.LIGHT_DYNAMITE, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.lightDynamite(socket.id, data.index);
+  });
+
+  socket.on(EVENTS.CLEAR_RUBBLE, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.clearRubble(socket.id, data.objectId);
+  });
+
+  socket.on(EVENTS.CARRY, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.carry(socket.id, data);
   });
 
   // --- time_bonus ---

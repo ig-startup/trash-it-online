@@ -106,11 +106,11 @@ class SocketManager {
    * @param {string} state  'idle'|'run'|'jump'|'crouch'|'hammer'
    * @param {string} dir    'left'|'right'
    */
-  sendPlayerUpdate(x, y, state, dir) {
+  sendPlayerUpdate(x, y, state, dir, carry) {
     const now = Date.now();
     if (now - this._lastSendTime < THROTTLE_MS) return;
     this._lastSendTime = now;
-    this.emit(EVENTS.PLAYER_UPDATE, { x, y, state, dir });
+    this.emit(EVENTS.PLAYER_UPDATE, { x, y, state, dir, carry });
   }
 
   /**

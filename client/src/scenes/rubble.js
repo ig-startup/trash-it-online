@@ -58,7 +58,7 @@ export default class Rubble {
    *   down (`rubble_mode` 1): the x the debris is flung about and pulled back
    *   to, then shot up as a column (docs/re/logic/destroyed-block.md)
    */
-  add(src, mask, mat = 0, column = null) {
+  add(src, mask, mat = 0, column = null, id = null) {
     if (this._pieces.length >= MAX_PIECES) {
       const oldest = this._pieces.shift();
       if (oldest.img.active) oldest.img.destroy();
@@ -69,27 +69,36 @@ export default class Rubble {
       : this._scene.add.rectangle(b.x, b.y, b.width, b.height, 0x8a6a4a);
     img.setOrigin(0, 0).setDisplaySize(b.width, b.height)
       .setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH);
-    const vx = (rand() & mask) / FX;
+    // A block gets the same impulse on each client, independent of the
+    // order in which the other effects use the random number generator.
+    let seed = 0;
+    for (const char of String(id)) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) >>> 0;
+    const draw = () => {
+      if (id === null) return rand();
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed;
+    };
+    const vx = (draw() & mask) / FX;
     if (column !== null) {
       // remove_object_data, rubble_mode 1: vx up to ±16 px/tick, no vy
-      const side = (rand() & 0xfffff) / FX;
+      const side = (draw() & 0xfffff) / FX;
       this._pieces.push({
-        img, x: b.x, y: b.y, w0: b.width, h0: b.height, w: b.width, h: b.height,
-        vx: rand() & 1 ? side : -side, vy: 0, resting: false, rest: REST_TICKS,
+        id, img, x: b.x, y: b.y, w0: b.width, h0: b.height, w: b.width, h: b.height,
+        vx: draw() & 1 ? side : -side, vy: 0, resting: false, rest: REST_TICKS,
         sucked: false, mat, column: { at: column, mode: 'fly' },
       });
       return;
     }
     this._pieces.push({
-      img,
+      id, img,
       x: b.x,
       y: b.y,
       w0: b.width,
       h0: b.height,
       w: b.width,
       h: b.height,
-      vx: rand() & 1 ? vx : -vx,
-      vy: -(((rand() & mask) / FX) + LIFT),
+      vx: draw() & 1 ? vx : -vx,
+      vy: -(((draw() & mask) / FX) + LIFT),
       resting: false,
       rest: REST_TICKS,
       sucked: false,
@@ -118,6 +127,7 @@ export default class Rubble {
           const by = hoovers.find(({ box }) => box.x < p.x + p.w && p.x < box.right
             && box.y < p.y + p.h && p.y < box.bottom);
           if (by) {
+            this._scene.claimRubble(p.id);
             p.sucked = true;
             p.into = by.who;
             playWorldSfx(SFX.HOOVER_SUCK, this._scene.cameras.main, p.x, p.y);   // hoover_suck_box
@@ -139,6 +149,11 @@ export default class Rubble {
     }
     this._pieces.forEach((p) => this._draw(p));
     return taken;
+  }
+
+  clear(id) {
+    const piece = this._pieces.find((p) => p.id === id);
+    if (piece) piece.img.destroy();
   }
 
   /** The flight, the bounce, the wait and the sinking. True once gone. */

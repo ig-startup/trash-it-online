@@ -102,7 +102,13 @@ export default class RemotePlayer extends Phaser.GameObjects.Image {
       this._show('idle');
     } else if (this._remoteState === 'rise') {
       this._show('run', 4);
-    } else if (this._remoteState === 'land') {
+    } else if (['carryIdle', 'carryWalk', 'throwAim', 'throwRelease', 'pickUp', 'pound'].includes(this._remoteState)) {
+      this._show(this._remoteState, Math.floor(now / RUN_FRAME_MS));
+    } else if (this._remoteState === 'carryFall') {
+      this._show('carryIdle');
+    } else if (this._remoteState === 'flip') {
+      this._show('tumble', Math.floor(now / RUN_FRAME_MS));
+    } else if (this._remoteState === 'land' || this._remoteState === 'hardLand') {
       // Finish the vertical interpolation before showing the ground impact.
       this.y = this.targetY;
       this._show('land');

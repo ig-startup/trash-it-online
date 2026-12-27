@@ -11,6 +11,9 @@ export const EVENTS = {
   PING: 'game_ping',
   BELL_HIT: 'bell_hit',
   OBJECT_HIT: 'object_hit',
+  LIGHT_DYNAMITE: 'light_dynamite',
+  CLEAR_RUBBLE: 'clear_rubble',
+  CARRY: 'carry',
   TIME_BONUS: 'time_bonus',      // a clock taken: seconds onto the level's timer
 
   // Server → Client
@@ -22,6 +25,9 @@ export const EVENTS = {
   PLAYER_READY_CHANGED: 'player_ready_changed',
   GAME_STARTED: 'game_started',
   OBJECT_DESTROYED: 'object_destroyed',
+  OBJECT_DAMAGED: 'object_damaged',
+  DYNAMITE_LIT: 'dynamite_lit',
+  RUBBLE_CLEARED: 'rubble_cleared',
   PLAYER_RANG: 'player_rang',    // one player has rung the bell and is out of the level
   LEVEL_COMPLETE: 'level_complete',
   LEVEL_FAILED: 'level_failed',

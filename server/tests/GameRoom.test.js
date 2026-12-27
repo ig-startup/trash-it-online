@@ -130,6 +130,39 @@ describe('GameRoom', () => {
   // -----------------------------------------------------------------------
   // Test 7: object_hit decreases hp; at hp=0 emits object_destroyed
   // -----------------------------------------------------------------------
+  test('only the carrier can release a placed item', () => {
+    room.addPlayer({ id: 'player-2' });
+    room.startGame({ ...LEVEL_DATA, weights: [{}] });
+    const pick = { id: 'lead:0', action: 'pick', x: 10, y: 20 };
+    room.carry('player-1', pick);
+    room.carry('player-2', pick);
+    room.carry('player-2', { ...pick, action: 'release' });
+    expect(room.carriers.get(pick.id)).toBe('player-1');
+    room.carry('player-1', { ...pick, action: 'release', vx: 3, vy: -4 });
+    expect(room.carriers.size).toBe(0);
+    expect(io._emitted.filter((e) => e.event === EVENTS.CARRY)).toHaveLength(2);
+  });
+
+  test('shares partial damage, lights each fuse once and clears each piece once', () => {
+    room.addPlayer({ id: 'player-2' });
+    room.startGame({ ...LEVEL_DATA, dynamite: [{}] });
+    room.handleObjectHit('player-1', 'obj_1', 1);
+    expect(io._emitted.at(-1)).toMatchObject({
+      event: EVENTS.OBJECT_DAMAGED, data: { objectId: 'obj_1', hp: 1 },
+    });
+    room.handleObjectHit('player-2', 'obj_1', 1, 0x3fff);
+    expect(io._emitted.at(-1)).toMatchObject({
+      event: EVENTS.OBJECT_DESTROYED, data: { objectId: 'obj_1', mask: 0x3fff },
+    });
+    room.lightDynamite('player-1', 0);
+    room.lightDynamite('player-2', 0);
+    room.lightDynamite('player-1', 1);
+    room.clearRubble('player-2', 'obj_1');
+    room.clearRubble('player-1', 'obj_1');
+    expect(io._emitted.filter((e) => e.event === EVENTS.DYNAMITE_LIT)).toHaveLength(1);
+    expect(io._emitted.filter((e) => e.event === EVENTS.RUBBLE_CLEARED)).toHaveLength(1);
+  });
+
   test('should handle object_hit', () => {
     room.startGame(LEVEL_DATA);
 

@@ -421,11 +421,11 @@ export default class GameScene extends Phaser.Scene {
     // 5 of his event list, VA 0x1d7e1). Either way a fuse burns and the
     // blast goes through the blocks around it and lights the sticks near it.
     this._dynamite = [];
-    (level.dynamite || []).forEach((d) => {
+    (level.dynamite || []).forEach((d, index) => {
       if (!hasProps(this)) return;
       const stick = addProp(this, d.x, d.y, PROP_ANIMS.dyna[0]).setDepth(2);
       applyPropFrame(stick, PROP_ANIMS.dyna[0]);
-      this._dynamite.push({ sprite: stick, lit: 0, litBy: d.lit_by || 'touch' });
+      this._dynamite.push({ index, sprite: stick, lit: 0, litBy: d.lit_by || 'touch' });
     });
 
     // ── Cannons ───────────────────────────────────────────────────────────
@@ -565,16 +565,24 @@ export default class GameScene extends Phaser.Scene {
           if (h.kind === 'lead' && !hit.side && this._buttons) {
             this._setOptions(this._buttons.hit(h.sprite.getBounds()));
           }
-          this._ballImpact(h, hit);
+          if (!this._online() || this._hostId === this._myPlayerId) this._ballImpact(h, hit);
         },
       });
     this._dynamite.forEach((d) => {
-      if (d.litBy === 'hammer') d.handle = this._loose.add(d.sprite, 'dynamite');
+      if (d.litBy === 'hammer') {
+        d.handle = this._loose.add(d.sprite, 'dynamite');
+        d.handle.id = `dynamite:${d.index}`;
+      }
     });
-    this._balls.forEach((b) => { this._loose.add(b.sprite, 'ball').big = b.big; });
+    this._balls.forEach((b, index) => {
+      const handle = this._loose.add(b.sprite, 'ball');
+      handle.big = b.big;
+      handle.id = `ball:${index}`;
+    });
     this._suckers = hasProps(this) && PROP_ANIMS.sucker
       ? new Suckers(this, level.suckers || [], this._loose)
       : null;
+    this._suckers?.all.forEach((s, index) => { s.handle.id = `sucker:${index}`; });
     if (this._suckers) this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this._suckers.destroy());
 
     // ── Seesaws and the 20-ton weights ────────────────────────────────────
@@ -586,11 +594,11 @@ export default class GameScene extends Phaser.Scene {
       },
       launched: (h) => this._camTrack(h.sprite, CAM_TICKS.launched, { moving: () => h.flying }),
     };
-    (level.weights || []).forEach((w) => {
+    (level.weights || []).forEach((w, index) => {
       if (!hasProps(this) || !PROP_ANIMS.lead) return;
       const sprite = addProp(this, w.x, w.y, PROP_ANIMS.lead[0]).setDepth(2);
       applyPropFrame(sprite, PROP_ANIMS.lead[0]);
-      this._loose.add(sprite, 'lead');
+      this._loose.add(sprite, 'lead').id = `lead:${index}`;
     });
     this._seesaws = hasProps(this) && PROP_ANIMS.bcsaw && (level.seesaws || []).length
       ? new Seesaws(this, level.seesaws, this._loose,
@@ -635,9 +643,16 @@ export default class GameScene extends Phaser.Scene {
         topAt: (x, y) => { const b = blockAt(x, y); return b ? b.top : null; },
         floor: (x, from, to) => (to >= bottom ? bottom : floorUnder(blockAt, x, from, to)),
       };
-      player.on('pickup', (h) => this._loose.pick(h));
-      player.on('putdown', ({ handle, x, y }) => this._loose.place(handle, x, y));
-      player.on('throw', ({ handle, x, y, vx, vy }) => this._loose.throw(handle, x, y, vx, vy));
+      player.on('pickup', (h) => {
+        this._loose.pick(h);
+        this._sendCarry(h, 'pick', h.sprite.x, h.sprite.y);
+      });
+      const release = ({ handle, x, y, vx = 0, vy = 0 }) => {
+        this._loose.throw(handle, x, y, vx, vy);
+        this._sendCarry(handle, 'release', x, y, vx, vy);
+      };
+      player.on('putdown', release);
+      player.on('throw', release);
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this._loose.destroy());
 
@@ -1583,8 +1598,7 @@ export default class GameScene extends Phaser.Scene {
     this._dynamite.forEach((d) => {
       if (d.lit || d.litBy !== 'hammer' || !d.sprite.active) return;
       if (Phaser.Geom.Intersects.RectangleToRectangle(reach, d.sprite.getBounds())) {
-        d.lit = this.time.now + FUSE_MS;
-        playWorldSfx(SFX.DYNA_STRUCK, this.cameras.main, d.sprite.x, d.sprite.y);   // dyna_hammer_state
+        this._lightDynamite(d);
       }
     });
   }
@@ -1677,6 +1691,50 @@ export default class GameScene extends Phaser.Scene {
     this._motors.clear();
   }
 
+  _sendCarry(handle, action, x, y, vx = 0, vy = 0) {
+    if (!this._online() || !handle.id) return;
+    SocketManager.getInstance().emit(EVENTS.CARRY, {
+      levelId: this._levelId, id: handle.id, action, x, y, vx, vy,
+    });
+  }
+
+  _releaseRemoteCarry(playerId) {
+    this._loose.handles().forEach((h) => {
+      if (h.owner !== playerId) return;
+      h.owner = null;
+      this._loose.place(h, h.sprite.x, h.sprite.y);
+    });
+  }
+
+  _remoteCarry({ playerId, id, action, x, y, vx, vy }) {
+    if (playerId === this._myPlayerId) return;
+    const handle = this._loose.handles().find((h) => h.id === id);
+    if (!handle?.sprite.active) return;
+    if (this._player.carried === handle) this._player.dropCarried();
+    handle.owner = action === 'pick' ? playerId : null;
+    if (action === 'pick') {
+      this._loose.pick(handle);
+      handle.sprite.setPosition(x, y);
+    } else this._loose.throw(handle, x, y, vx, vy);
+  }
+
+  claimRubble(objectId) {
+    if (this._online()) SocketManager.getInstance().emit(EVENTS.CLEAR_RUBBLE, { objectId, levelId: this._levelId });
+  }
+
+  _lightDynamite(d, playerId) {
+    if (d.pending || d.lit) return;
+    if (this._online() && !playerId) {
+      d.pending = true;
+      SocketManager.getInstance().emit(EVENTS.LIGHT_DYNAMITE, { index: d.index, levelId: this._levelId });
+      return;
+    }
+    d.owner = playerId;
+    d.lit = this.time.now + FUSE_MS;
+    const sound = d.litBy === 'hammer' ? SFX.DYNA_STRUCK : SFX.DYNA_LIT;
+    playWorldSfx(sound, this.cameras.main, d.sprite.x, d.sprite.y);
+  }
+
   /** Burns the lit fuses and sets off the ones that run out. */
   _tickDynamite(time) {
     // The other kind lights at Jack's touch.
@@ -1685,8 +1743,7 @@ export default class GameScene extends Phaser.Scene {
       if (d.lit || d.litBy !== 'touch' || !d.sprite.active) return;
       const box = d.sprite.getBounds();
       if (bodies.some((b) => Phaser.Geom.Intersects.RectangleToRectangle(b, box))) {
-        d.lit = time + FUSE_MS;
-        playWorldSfx(SFX.DYNA_LIT, this.cameras.main, d.sprite.x, d.sprite.y);      // dyna_touched_outcome
+        this._lightDynamite(d);
       }
     });
     for (let i = this._dynamite.length - 1; i >= 0; i -= 1) {
@@ -1699,7 +1756,8 @@ export default class GameScene extends Phaser.Scene {
       const { x, y } = d.sprite;
       d.sprite.destroy();
       this._dynamite.splice(i, 1);
-      this._blast(x, y, time);
+      const owner = this._players.some((p) => p.id === d.owner) ? d.owner : this._hostId;
+      this._blast(x, y, time, { damage: !this._online() || owner === this._myPlayerId });
     }
   }
 
@@ -1736,7 +1794,8 @@ export default class GameScene extends Phaser.Scene {
     const blocks = [...this._destructibleMap.values()].filter((e) => e.rect.active);
     const stepsX = [0, spreadX, -spreadX];
     const stepsY = [0, spreadY, -spreadY];
-    let left = force > 0 ? BLAST_STRIKES : 0;
+    const damage = opts.damage ?? (!this._online() || this._hostId === this._myPlayerId);
+    let left = force > 0 && damage ? BLAST_STRIKES : 0;
     stepsY.forEach((sy) => stepsX.forEach((sx) => {
       if (left <= 0) return;
       const cx = Math.floor((Math.round(x) + sx) / 8) * 8 + 4;
@@ -1760,7 +1819,7 @@ export default class GameScene extends Phaser.Scene {
     if (this._buttons) this._setOptions(this._buttons.hit(shock));
     this._dynamite.forEach((d) => {
       if (d.lit || !d.sprite.active) return;
-      if (Phaser.Geom.Intersects.RectangleToRectangle(shock, d.sprite.getBounds())) d.lit = time + FUSE_MS;
+      if (Phaser.Geom.Intersects.RectangleToRectangle(shock, d.sprite.getBounds())) this._lightDynamite(d);
     });
   }
 
@@ -1815,7 +1874,7 @@ export default class GameScene extends Phaser.Scene {
     if (this._collapse) this._collapse.touch();   // any hit sets the dirty flag
 
     if (entry.hp <= 0) {
-      this._rubble.add(entry.rect, blow.mask || HAMMER_RUBBLE_MASK, entry.mat, this._rubbleColumn);
+      this._rubble.add(entry.rect, blow.mask || HAMMER_RUBBLE_MASK, entry.mat, this._rubbleColumn, this._online() ? entry.id : null);
       blow.cells = (blow.cells || 0) + (entry.width >> 3) * (entry.height >> 3);
       this._forgetBlock(entry);
     } else if (entry.rect.setFillStyle) {
@@ -1842,7 +1901,7 @@ export default class GameScene extends Phaser.Scene {
     const sm = SocketManager.getInstance();
     if (!this._online()) return;
     blow.tally.forEach((force, objectId) => {
-      sm.emit(EVENTS.OBJECT_HIT, { objectId, force });
+      sm.emit(EVENTS.OBJECT_HIT, { objectId, force, mask: blow.mask, levelId: this._levelId });
     });
   }
 
@@ -1944,7 +2003,8 @@ export default class GameScene extends Phaser.Scene {
       playWorldSfx(LAND_BY_MATERIAL[on.mat] || LAND_BY_MATERIAL[0],
         this.cameras.main, on.rect.x, on.rect.y, { delay: Math.floor(Math.random() * 4) });
     }
-    if (force > 0) {
+    // A group lands on every client. Only the host reports its impact.
+    if (force > 0 && (!this._online() || this._hostId === this._myPlayerId)) {
       // `hit` is null when it came down on the floor
       if (hit) this._applyForce(hit, force, 0, undefined, { down: true, up: false });
       if (hitter && hitter.rect.active) {
@@ -2280,6 +2340,7 @@ export default class GameScene extends Phaser.Scene {
       this._player.y,
       this._player.visibleState,
       this._player.facingLeft ? 'left' : 'right',
+      this._player.carried?.id ? this._player.carryPoint : null,
     );
   }
 
@@ -2468,9 +2529,12 @@ export default class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       active = false;
       [EVENTS.PLAYER_UPDATE, EVENTS.PLAYER_JOINED, EVENTS.PLAYER_LEFT,
+        EVENTS.CARRY, EVENTS.OBJECT_DAMAGED, EVENTS.DYNAMITE_LIT, EVENTS.RUBBLE_CLEARED,
         EVENTS.OBJECT_DESTROYED, EVENTS.GAME_STARTED, EVENTS.LEVEL_COMPLETE, EVENTS.PLAYER_RANG,
         EVENTS.LEVEL_FAILED, EVENTS.TIMER_TICK, EVENTS.BATTLE_OVER].forEach((e) => sm.off(e));
     });
+
+    sm.on(EVENTS.CARRY, (event) => this._remoteCarry(event));
 
     // Another player moved
     sm.on(EVENTS.PLAYER_UPDATE, (data) => {
@@ -2486,10 +2550,15 @@ export default class GameScene extends Phaser.Scene {
         this.remotePlayers.set(playerId, rp);
       }
       if (!rp.rang) rp.applyUpdate({ x, y, state, dir });
+      if (data.carry) {
+        const handle = this._loose.handles().find((h) => h.owner === playerId);
+        if (handle) handle.sprite.setPosition(data.carry.x, data.carry.y);
+      }
     });
 
     // A co-op partner waits at the bell until the team finishes.
     sm.on(EVENTS.PLAYER_RANG, ({ playerId, x, y } = {}) => {
+      this._releaseRemoteCarry(playerId);
       if (playerId === this._myPlayerId) return;
       const rp = this.remotePlayers.get(playerId);
       if (rp) {
@@ -2507,6 +2576,7 @@ export default class GameScene extends Phaser.Scene {
 
     sm.on(EVENTS.PLAYER_LEFT, ({ playerId, hostId } = {}) => {
       this._players = this._players.filter((p) => p.id !== playerId);
+      this._releaseRemoteCarry(playerId);
       this._hostId = hostId || this._hostId;
       const rp = this.remotePlayers.get(playerId);
       if (rp) {
@@ -2543,11 +2613,29 @@ export default class GameScene extends Phaser.Scene {
     // Timer tick — update HUD timer display
     sm.on(EVENTS.TIMER_TICK, (data) => this._showClock(data?.timeLeft ?? 0));
 
+    sm.on(EVENTS.OBJECT_DAMAGED, ({ objectId, hp }) => {
+      const entry = this._destructibleMap.get(objectId);
+      if (!entry?.rect.active) return;
+      entry.hp = hp;
+      if (entry.rect.setFillStyle) entry.rect.setFillStyle(WORLD_COLORS.rubbleDark);
+      else entry.rect.setTint(0x996655);
+      this._collapse.touch();
+    });
+    sm.on(EVENTS.DYNAMITE_LIT, ({ index, playerId }) => {
+      const d = this._dynamite.find((stick) => stick.index === index);
+      if (!d) return;
+      d.pending = false;
+      this._lightDynamite(d, playerId);
+    });
+    sm.on(EVENTS.RUBBLE_CLEARED, ({ objectId, playerId }) => {
+      if (playerId !== this._myPlayerId) this._rubble.clear(objectId);
+    });
+
     // An object was destroyed on the server side
-    sm.on(EVENTS.OBJECT_DESTROYED, ({ objectId } = {}) => {
+    sm.on(EVENTS.OBJECT_DESTROYED, ({ objectId, mask } = {}) => {
       const entry = this._destructibleMap.get(objectId);
       if (entry && entry.rect.active) {
-        this._rubble.add(entry.rect, HAMMER_RUBBLE_MASK, entry.mat);
+        this._rubble.add(entry.rect, mask || HAMMER_RUBBLE_MASK, entry.mat, null, entry.id);
         this._forgetBlock(entry);
       }
     });
