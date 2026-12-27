@@ -56,7 +56,7 @@ export default class HammerTricks {
     const own = {
       j, acc: 0, word: 0, upWas: false, loose: null, flight: null,
     };
-    own.watcher = new ComboWatcher(sequencesFor(this._hammer), (name) => this._fire(own, name));
+    own.watcher = new ComboWatcher(sequencesFor(j.data.hammer ?? this._hammer), (name) => this._fire(own, name));
     const { player } = j;
     player.canRetrieveHammer = () => !!own.loose && own.loose.overOwner();
     player.on('sledge_slam', () => this._slam(own));

@@ -24,6 +24,7 @@ import Tellies from './tellies';
 import Ufos from './ufos';
 import Seesaws from './seesaws';
 import { createStreet } from './street';
+import Playback from '../input/playback';
 import Gits from './gits';
 import Bonuses from './bonuses';
 import Popups from './popups';
@@ -136,6 +137,9 @@ export default class GameScene extends Phaser.Scene {
 
   init(data) {
     this._roomCode = data.roomCode || '';
+    this._demo = !!data.demo;
+    this._returnTo = data.returnTo;
+    this._playback = null;
     this._players = data.players || [];
     this._mode = data.mode || 'coop';
     this._levelId = levelIdOr(data.levelId || DEFAULT_LEVEL_ID);
@@ -168,7 +172,7 @@ export default class GameScene extends Phaser.Scene {
   }
 
   preload() {
-    preloadRealJackFrames(this, this._local
+    preloadRealJackFrames(this, this._local && !this._demo
       ? this._players.map((player) => player.color || PLAYER_COLORS[0])
       : undefined);
     preloadProps(this);
@@ -183,7 +187,7 @@ export default class GameScene extends Phaser.Scene {
       this._hammerIndex = this._battle && Number.isInteger(this._battle.hammer)
         ? this._battle.hammer : FIRST_HAMMER;
     }
-    preloadHammer(this, hammerAt(this._hammerIndex));
+    if (!this._demo) preloadHammer(this, hammerAt(this._hammerIndex));
 
     // A converted level is served, not bundled: its data comes first, and
     // then the artwork it names — one texture of building blocks plus the
@@ -203,6 +207,15 @@ export default class GameScene extends Phaser.Scene {
   /** Takes a level's data, and queues the artwork it names. */
   _useLevel(level) {
     this._level = level;
+    if (this._demo && level.demo?.length) {
+      this._playback = new Playback(level.demo);
+      this._players = level.demo.map(({ hammer }, i) => {
+        preloadHammer(this, hammerAt(hammer));
+        return { id: `demo${i}`, name: `ИГРОК ${i + 1}`, color: PLAYER_COLORS[i], hammer };
+      });
+      this._myPlayerId = this._players[0].id;
+      this._hammerIndex = this._players[0].hammer;
+    }
     if (level.bonusRound) preloadBonusRound(this, level.bonusRound);
     this._bgScale = this._loadStreetTile(this._bgKey(level), level.background);
     this._floorScale = this._loadStreetTile(this._floorKey(level), level.floor);
@@ -248,6 +261,10 @@ export default class GameScene extends Phaser.Scene {
   }
 
   create() {
+    if (this._demo && !this._playback) {
+      this._endDemo();
+      return;
+    }
     const level = this._level;
     const levelWidth = level.widthTiles * level.tileSize;
     const levelHeight = level.heightTiles * level.tileSize;
@@ -518,16 +535,26 @@ export default class GameScene extends Phaser.Scene {
     const here = this._local && this._players.length ? this._players : [mine];
     this._levelHeight = levelHeight;
     this._keys = new LocalKeys();
+    if (this._demo) {
+      const quit = () => this._endDemo();
+      window.addEventListener('keydown', quit);
+      window.addEventListener('pointerdown', quit);
+      this.events.once('shutdown', () => {
+        window.removeEventListener('keydown', quit);
+        window.removeEventListener('pointerdown', quit);
+      });
+    }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this._keys.destroy());
     const keySets = loadKeySets();
     this._jacks = here.map((pd, i) => {
       const spawnIndex = Math.max(0, this._players.findIndex((p) => p.id === pd.id));
       const spawn = level.spawnPoints[spawnIndex] || level.spawnPoints[0];
       const player = new Player(this, spawn.x, spawn.y, pd.color || '#ff4444', pd.id, true,
-        { hammer: this._hammerIndex, hand: level.handOptions || 0 });
+        { hammer: pd.hammer ?? this._hammerIndex, hand: level.handOptions || 0 });
       player.drawAtStart(this.time.now);
       const set = keySets[pd.pad ?? i] || keySets[0];
-      const pad = this._keys.pad(set, here.length === 1 ? SOLO_EXTRA : {}, this._local ? i : null);
+      const pad = this._demo ? Object.fromEntries(Object.keys(IDLE_PAD).map((key) => [key, idleKey()]))
+        : this._keys.pad(set, here.length === 1 ? SOLO_EXTRA : {}, this._local ? i : null);
       // His flag (`.OB` class 2 + his index): where he flies home to once
       // flattened (VA 0x2a2fe).
       player.flag = (level.flags || [])[spawnIndex] || null;
@@ -899,7 +926,7 @@ export default class GameScene extends Phaser.Scene {
     // it is the server's to start.
     this._held = false;
     this._countdown = null;
-    if (!this._online() && hasProps(this) && PROP_ANIMS.countdown) {
+    if (!this._demo && !this._online() && hasProps(this) && PROP_ANIMS.countdown) {
       this._held = true;
       this._countdown = new HudPanel(this, 'countdown', {
         adopt: (img) => this._hud(img),
@@ -1056,7 +1083,7 @@ export default class GameScene extends Phaser.Scene {
     }
 
     // Esc pauses a game played at this keyboard (PauseScene.js).
-    if (this._local) {
+    if (this._local && !this._demo) {
       this.input.keyboard.on('keydown-ESC', () => this._pause());
     }
 
@@ -1072,6 +1099,17 @@ export default class GameScene extends Phaser.Scene {
 
   update(time, delta) {
     if (!this._jacks) return;
+    if (this._playback) {
+      const pressed = navigator.getGamepads?.().some((pad) => pad?.buttons.some((button) => button.pressed));
+      if (pressed || !this._playback.advance(delta, this._jacks, () => this._step(time, 1000 / 60))) {
+        this._endDemo();
+      }
+      return;
+    }
+    this._step(time, delta);
+  }
+
+  _step(time, delta) {
     if (this._resolution && !this._held && !this._over) {
       const density = this._resolution.sample(this.game.loop.rawDelta);
       if (density !== DENSITY) {
@@ -1238,7 +1276,7 @@ export default class GameScene extends Phaser.Scene {
 
   /** The clock run here, when no server does: down a second a second. */
   _tickClock(delta) {
-    if (this._online() || this._over || this._held) return;
+    if (this._demo || this._online() || this._over || this._held) return;
     if (this._arcade) {
       // up a tenth every 6 ticks, to 60:00.0 and no further (VA 0x19edb)
       this._clockMs += delta;
@@ -1405,6 +1443,10 @@ export default class GameScene extends Phaser.Scene {
       y: y0 + h / 2,
       width: Phaser.Math.Clamp(Math.max(w, (h * VIEW_WIDTH) / VIEW_HEIGHT), VIEW_WIDTH, VIEW_MAX),
     };
+    if (this._playback) {
+      want.x += this._playback.tracks[0].x;
+      want.y += this._playback.tracks[0].y;
+    }
     // What a script holds the camera at (the apocalypse hammer's flight,
     // options 0x98225 bits 0x40 0x80 and 0x98226 bit 1; VA 0x2c22f)
     const hold = this._camHold;
@@ -2207,6 +2249,10 @@ export default class GameScene extends Phaser.Scene {
     [this._liveJacks().find((k) => k.player === pl)].forEach((j) => {
       if (!j) return;
       this._bell.ring();
+      if (this._demo) {
+        this._endDemo();
+        return;
+      }
       // every ring, and the last one — the level over — its own (VA 0x34255, 0x342a4)
       playWorldSfx(this._liveJacks().length > 1 ? SFX.BELL_RUNG : SFX.BELL_LAST,
         this.cameras.main, this._bell.x, this._bell.y);
@@ -2335,6 +2381,11 @@ export default class GameScene extends Phaser.Scene {
     playSfx(SFX.PANEL_A);
     playSfx(SFX.PANEL_B);
     this._flashBonus('+1 ЖИЗНЬ');
+  }
+
+  _endDemo() {
+    if (this._returnTo) this.scene.start('WorldMapScene', this._returnTo);
+    else this.scene.start('MenuScene');
   }
 
   /** The story goes on on the world map, the level won or lost. */
