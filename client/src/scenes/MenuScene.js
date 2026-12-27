@@ -1,6 +1,8 @@
 import { musicSetting, setMusicSetting } from '../audio/music';
 import { storySlots } from '../ui/storySlots';
 import { DEMO_LEVELS } from '../levels';
+import { installFilmSelector, playFilm } from '../ui/films';
+import { startTransition } from '../ui/title';
 import { roomScreen } from '../ui/roomScreen';
 import { QUALITY_LEVELS, quality, setQuality } from '../display';
 import Phaser from 'phaser';
@@ -127,6 +129,15 @@ export default class MenuScene extends Phaser.Scene {
       });
       reset();
     }
+    installFilmSelector(this);
+    if (!this._introSeen) {
+      this._introSeen = true;
+      const intros = ['gt', 'arcalogo', 'front'];
+      const next = () => {
+        if (intros.length) playFilm(this, intros.shift(), next);
+      };
+      next();
+    }
     this._errorText = screen.querySelector('.message');
     this._errorText.textContent = data?.message || '';
     const form = screen.querySelector('form');
@@ -144,6 +155,15 @@ export default class MenuScene extends Phaser.Scene {
         this._updateOptions();
       };
     });
+    screen.querySelector('nav').onkeydown = (event) => {
+      const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      const buttons = [...this._modeButtons];
+      const next = buttons[(buttons.indexOf(event.target) + offset + buttons.length) % buttons.length];
+      next.focus();
+      next.click();
+    };
     this._countButtons.forEach((button, index) => {
       button.onclick = () => {
         this._localCount = index + 1;
@@ -187,7 +207,13 @@ export default class MenuScene extends Phaser.Scene {
     const graphics = screen.querySelector('[name=quality]');
     graphics.value = String(quality);
     graphics.onchange = () => setQuality(this.game, graphics.value);
-    screen.querySelector('.play').onclick = () => this._playLocal();
+    screen.querySelector('.play').onclick = () => {
+      if (this._selectedMode === 'battle' && this._localCount < 2) {
+        this._errorText.textContent = 'Для битвы нужно минимум два игрока';
+        return;
+      }
+      startTransition(screen, () => this._playLocal());
+    };
     screen.querySelector('.keys').onclick = () => this.scene.start('KeysScene');
     code.oninput = () => {
       code.value = code.value.toUpperCase().replace(/[^A-Z]/g, '');
@@ -307,11 +333,6 @@ export default class MenuScene extends Phaser.Scene {
       id: `p${i + 1}`, name: `ИГРОК ${i + 1}`, color, pad: i,
     }));
     if (this._selectedMode === 'battle') {
-      // the original's battle is for two to four
-      if (players.length < 2) {
-        this._errorText.textContent = 'Для битвы нужно минимум два игрока';
-        return;
-      }
       const localBattle = new LocalBattle(this._battleSet, players.map((p) => p.id));
       const first = localBattle.current();
       this.scene.start('GameScene', {

@@ -132,3 +132,30 @@
 .story-slots button:enabled:hover, .story-slots button:focus-visible { border-color: #ffbf32; }
 .story-slots .cancel { background: #171412; }
 .story-slots p { color: #ffb095; margin-top: 12px; }
+.game-film {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: black;
+  z-index: 20;
+}
+.film-selector {
+  margin: auto;
+  padding: 24px;
+  background: #201d1b;
+  color: #fff6de;
+  border: 1px solid #695846;
+  font: 16px Arial, sans-serif;
+  text-align: center;
+}
+.film-selector::backdrop { background: #100e12c9; }
+.film-selector p { margin: 20px; color: #ffbf32; }
+.film-selector button {
+  color: inherit;
+  background: #403832;
+  padding: 12px;
+  margin: 4px;
+  cursor: pointer;
+}

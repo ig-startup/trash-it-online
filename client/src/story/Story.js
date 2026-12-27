@@ -210,6 +210,18 @@ export default class Story {
     this.lives -= 1;
   }
 
+  /** docs/re/front/front-end.md: film_gives_hammer 0x12bbb. */
+  rewardFor(id) {
+    const node = this.nodeAt(id);
+    const exits = ['inter1', 'inter2', 'inter3', 'inter4', 'inter5', 'inter6', 'qua', 'dra', 'end'];
+    const film = this.isExit(id) ? exits[this.world] : {
+      level_8A: 'bfh', level_3T: 'gal', level_3M: 'moo',
+    }[node?.level];
+    const hammer = { bfh: 30, qua: 31, gal: 32, dra: 33, moo: 34 }[film];
+    if (hammer) this.hammer = hammer;
+    return film;
+  }
+
   /** Whether `id` is a world's exit: won, the world is done (VA 0x2117c). */
   isExit(id) {
     const n = this.nodeAt(id);
