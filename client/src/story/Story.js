@@ -9,6 +9,7 @@
  * Jack stands on (+0x1b8), the stage of the last node won (+0x1bc), player
  * 1's hammer (+6) and the timmy points each node paid (+0x20a).
  */
+import { DEMO_LEVELS } from '../levels';
 import { FIRST_HAMMER } from '../entities/hammers';
 
 /** A new game and a password both give five lives (F.EXE VA 0x15d55). */
@@ -93,7 +94,7 @@ export default class Story {
    * @returns {{act: 'play', level: string}
    *   | {act: 'ask', kind: 'play'|'replay'|'gate', id: number, points?: number,
    *      cost?: number, continues?: number, price?: number, have?: number}
-   *   | {act: 'next'} | {act: 'refuse', why: string} | {act: 'none'}}
+   *   | {act: 'demo', level: string} | {act: 'next'} | {act: 'refuse', why: string} | {act: 'none'}}
    */
   fire(id) {
     const n = this.nodeAt(id);
@@ -116,6 +117,7 @@ export default class Story {
     if (n.number > 11) {
       // the bonus screens and the side levels: once each
       if (trashed) return { act: 'refuse', why: 'УЖЕ ПРОЙДЕНО' };
+      if (SIDE_NUMBERS.has(n.number) && DEMO_LEVELS.includes(n.level)) return { act: 'demo', level: n.level };
       if (SIDE_NUMBERS.has(n.number)) return { act: 'refuse', why: 'ДЕМО-ПОКАЗ ОРИГИНАЛА — В КЛОНЕ ЕЩЁ НЕТ' };
       return { act: 'play', level: n.level };
     }
@@ -206,6 +208,18 @@ export default class Story {
   /** "Continue?" answered yes: it costs a life (VA 0x15988). */
   carryOn() {
     this.lives -= 1;
+  }
+
+  /** docs/re/front/front-end.md: film_gives_hammer 0x12bbb. */
+  rewardFor(id) {
+    const node = this.nodeAt(id);
+    const exits = ['inter1', 'inter2', 'inter3', 'inter4', 'inter5', 'inter6', 'qua', 'dra', 'end'];
+    const film = this.isExit(id) ? exits[this.world] : {
+      level_8A: 'bfh', level_3T: 'gal', level_3M: 'moo',
+    }[node?.level];
+    const hammer = { bfh: 30, qua: 31, gal: 32, dra: 33, moo: 34 }[film];
+    if (hammer) this.hammer = hammer;
+    return film;
   }
 
   /** Whether `id` is a world's exit: won, the world is done (VA 0x2117c). */

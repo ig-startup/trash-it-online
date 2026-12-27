@@ -10,6 +10,12 @@ const EVENTS = {
   PING: 'game_ping',
   BELL_HIT: 'bell_hit',
   OBJECT_HIT: 'object_hit',
+  LIGHT_DYNAMITE: 'light_dynamite',
+  CLEAR_RUBBLE: 'clear_rubble',
+  CARRY: 'carry',
+  ITEM_SPAWN: 'item_spawn',
+  ITEM_MOVE: 'item_move',
+  DEVICE: 'device',
   TIME_BONUS: 'time_bonus',      // a clock taken: seconds onto the level's timer
 
   // Server → Client
@@ -21,9 +27,13 @@ const EVENTS = {
   PLAYER_READY_CHANGED: 'player_ready_changed',
   GAME_STARTED: 'game_started',
   OBJECT_DESTROYED: 'object_destroyed',
+  OBJECT_DAMAGED: 'object_damaged',
+  DYNAMITE_LIT: 'dynamite_lit',
+  RUBBLE_CLEARED: 'rubble_cleared',
   PLAYER_RANG: 'player_rang',    // one player has rung the bell and is out of the level
   LEVEL_COMPLETE: 'level_complete',
   LEVEL_FAILED: 'level_failed',
+  ARCADE_OVER: 'arcade_over',
   BATTLE_OVER: 'battle_over',      // the set is played: everyone's points, and who won
   TIMER_TICK: 'timer_tick',
 };

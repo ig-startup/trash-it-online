@@ -40,6 +40,17 @@ function loadLevel(id) {
 function moveOn(room) {
   setTimeout(() => {
     if (!rooms.findRoom(room.code)) return; // room closed in the meantime
+    if (room.arcade) {
+      room.arcade.current += 1;
+      const step = room.arcadeStep();
+      if (step.over) {
+        io.to(room.code).emit(EVENTS.ARCADE_OVER, { times: step.times });
+        room.state = 'lobby';
+        room.players.forEach((player) => { player.ready = false; });
+        room.arcade = null;
+      } else startLevel(room, step.level, step);
+      return;
+    }
     if (room.battle) {
       const step = room.nextBattleStep();
       if (step.over) {
@@ -68,6 +79,7 @@ function startLevel(room, levelId, step = {}) {
   io.to(room.code).emit(EVENTS.GAME_STARTED, {
     levelId,
     active: step.active || null,
+    arcade: step.arcade || null,
     battle: b ? {
       set: b.set, level: b.index + 1, of: b.levels.length, tieBreak: b.tieBreak,
       hammer: step.hammer, points: { ...b.points },
@@ -224,7 +236,10 @@ io.on('connection', (socket) => {
     // level_0A is converted straight from the original game's own files
     // (scripts/export_level.py); 'level_01' is the hand-built MVP level.
     room.onLevelEnd = () => moveOn(room);
-    if (room.mode === 'battle') {
+    if (room.mode === 'arcade') {
+      const first = room.startArcade(data.row);
+      startLevel(room, first.level, first);
+    } else if (room.mode === 'battle') {
       // The host picks one of the original's five battle sets.
       const first = room.startBattle(data.set);
       startLevel(room, first.level, first);
@@ -249,6 +264,10 @@ io.on('connection', (socket) => {
       y,
       state,
       dir,
+      squash: Array.isArray(data.squash) && data.squash.every((n) => Number.isFinite(n) && n > 0 && n < 4)
+        && data.squash.length === 2 ? data.squash : null,
+      carry: Number.isFinite(data.carry?.x) && Number.isFinite(data.carry?.y)
+        ? { x: data.carry.x, y: data.carry.y } : null,
     });
   });
 
@@ -265,8 +284,39 @@ io.on('connection', (socket) => {
   socket.on(EVENTS.OBJECT_HIT, (data = {}) => {
     const room = rooms.getPlayerRoom(socket.id);
     if (!room) return;
-    room.handleObjectHit(socket.id, data.objectId, data.force);
+    if (data.levelId && data.levelId !== room.levelId) return;
+    room.handleObjectHit(socket.id, data.objectId, data.force, data.mask);
     console.log(`[object_hit] room=${room.code} socket=${socket.id} objectId=${data.objectId}`);
+  });
+
+  socket.on(EVENTS.LIGHT_DYNAMITE, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.lightDynamite(socket.id, data.index);
+  });
+
+  socket.on(EVENTS.CLEAR_RUBBLE, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.clearRubble(socket.id, data.objectId);
+  });
+
+  socket.on(EVENTS.DEVICE, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.device(socket.id, data);
+  });
+
+  socket.on(EVENTS.ITEM_SPAWN, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.spawnItem(socket.id, data);
+  });
+
+  socket.on(EVENTS.ITEM_MOVE, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.moveItems(socket.id, data.items);
+  });
+
+  socket.on(EVENTS.CARRY, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.carry(socket.id, data);
   });
 
   // --- time_bonus ---
@@ -286,7 +336,10 @@ io.on('connection', (socket) => {
     }
 
     // The bell may have been waiting for nobody but them.
-    if (room && room.players.size > 0 && room.finishIfAllRang()) moveOn(room);
+    if (room?.arcade && room.state === 'playing' && room.active.has(socket.id)) {
+      room._endLevel(true);
+      if (room.players.size) moveOn(room);
+    } else if (room && room.players.size > 0 && room.finishIfAllRang()) moveOn(room);
     console.log(`[disconnect] socket=${socket.id}`);
   });
 });

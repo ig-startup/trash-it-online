@@ -16,6 +16,9 @@ import { WIDTH, HEIGHT, DENSITY, layoutCamera } from '../display';
  */
 import Phaser from 'phaser';
 import Story from '../story/Story';
+import { loadStory } from '../story/saves';
+import { storySlots } from '../ui/storySlots';
+import { playFilm } from '../ui/films';
 import MapDialog from './mapDialog';
 import { loadKeySets, LocalKeys, SOLO_EXTRA } from '../input/keySets';
 import { playFrontSfx } from '../audio/sfx';
@@ -121,6 +124,8 @@ export default class WorldMapScene extends Phaser.Scene {
     this._players = data.players || [];
     this._story = data.story || null;
     this._password = data.password || null;
+    this._save = data.save;
+    this._offerSave = data.offerSave;
     this._result = data.result || null;
     /** What the level left in the record: score, timmies, lives. */
     this._tally = data.tally || {};
@@ -135,6 +140,13 @@ export default class WorldMapScene extends Phaser.Scene {
 
   create() {
     const maps = this.cache.json.get('worldmaps');
+    if (this._save) {
+      this._story = loadStory(maps, this._save);
+      if (!this._story) {
+        this._bigText('ПОВРЕЖДЁННОЕ СОХРАНЕНИЕ');
+        return;
+      }
+    }
     if (!this._story) {
       this._story = this._password ? Story.fromPassword(maps, this._password) : new Story(maps);
       if (!this._story) {
@@ -144,23 +156,26 @@ export default class WorldMapScene extends Phaser.Scene {
     }
     const story = this._story;
     let note = '';
+    let film;
     // A quit with no lives left is a level lost (0x11 → 3, F.EXE 0x20e1d).
     if (this._result === 'quit' && story.lives === 0) this._result = 'lost';
     if (this._result === 'won' || this._result === 'lost') story.played(this._tally);
     if (this._result === 'won') {
       story.won(story.node, this._tally);
+      film = story.rewardFor(story.node);
       // a world's exit won: straight on to the next world (state 5)
       if (story.isExit(story.node)) {
         if (!story.nextWorld()) {
-          this._bigText('ИГРА ПРОЙДЕНА!');
+          playFilm(this, film, () => storySlots(this, story, () => this._bigText('ИГРА ПРОЙДЕНА!')));
           return;
         }
         this._arrived = true;
+        this._offerSave = true;
       }
     } else if (this._result === 'lost') {
       const r = story.lost(story.node);
       if (r === 'over') {
-        this._bigText('ИГРА ОКОНЧЕНА');
+        playFilm(this, 'gameover', () => this._bigText('ИГРА ОКОНЧЕНА!'));
         return;
       }
       if (r === 'ask') {
@@ -175,7 +190,15 @@ export default class WorldMapScene extends Phaser.Scene {
     }
     const map = story.map;
     const bgKey = `worldmap_${map.screen}`;
-    const start = () => this._build(maps, bgKey, note);
+    const start = () => {
+      const build = () => {
+        if (this._offerSave) {
+          storySlots(this, story, (slot) => this._build(maps, bgKey, slot ? 'ИГРА СОХРАНЕНА' : note));
+        } else this._build(maps, bgKey, note);
+      };
+      if (film) playFilm(this, film, build);
+      else build();
+    };
     const need = [];
     if (!this.textures.exists(bgKey)) need.push(() => this.load.image(bgKey, map.background));
     if (!this.textures.exists('lsjack')) need.push(() => this.load.image('lsjack', maps.jack.image));
@@ -617,6 +640,14 @@ export default class WorldMapScene extends Phaser.Scene {
   _fireOn(id) {
     const story = this._story;
     const r = story.fire(id);
+    if (r.act === 'demo') {
+      story.node = id;
+      this.scene.start('GameScene', {
+        local: true, mode: 'coop', levelId: r.level, demo: true,
+        returnTo: { players: this._players, story },
+      });
+      return true;
+    }
     if (r.act === 'play') {
       story.node = id;
       this.scene.start('GameScene', {
@@ -632,13 +663,17 @@ export default class WorldMapScene extends Phaser.Scene {
       return false;
     }
     if (r.act === 'next') {
-      if (!story.nextWorld()) {
-        this._say('ИГРА ПРОЙДЕНА!', 0);
-        this.time.delayedCall(4000, () => this.scene.start('MenuScene'));
-        this._ready = false;
-        return true;
-      }
-      this.scene.start('WorldMapScene', { players: this._players, story, arrived: true });
+      this._ready = false;
+      playFilm(this, story.rewardFor(id), () => {
+        if (!story.nextWorld()) {
+          storySlots(this, story, () => {
+            this._say('ИГРА ПРОЙДЕНА!', 0);
+            this.time.delayedCall(4000, () => this.scene.start('MenuScene'));
+          });
+          return;
+        }
+        this.scene.start('WorldMapScene', { players: this._players, story, arrived: true, offerSave: true });
+      });
       return true;
     } else if (r.act === 'refuse') {
       this._say(r.why);

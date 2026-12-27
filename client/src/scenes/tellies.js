@@ -109,6 +109,7 @@ export default class Tellies {
         if (!inBeam) t.arrived = null;
         continue;
       }
+      if (t.remoteUntil > this._scene.time.now) continue;
       if (!inBeam || t.state !== 'open' || !t.beamGrow) continue;
       const far = this._byId.get(t.target);
       if (!far || far.state !== 'open' || far.passenger) continue;
@@ -122,6 +123,14 @@ export default class Tellies {
       return far.passenger;
     }
     return null;
+  }
+
+  observe(index) {
+    const pad = this.all[index];
+    const far = this._byId.get(pad.target);
+    if (!far) return;
+    pad.remoteUntil = far.remoteUntil = this._scene.time.now + 1000;
+    playWorldSfx(SFX.TELLY_SEND, this._scene.cameras.main, pad.x, pad.y);
   }
 
   /**

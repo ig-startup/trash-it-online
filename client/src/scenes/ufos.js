@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { PROP_ANIMS, applyPropFrame, addProp, setPropScale } from '../entities/props';
 import { floorUnder } from './blockKinds';
-import { playSfx, playWorldSfx, stopSfx, SFX } from '../audio/sfx';
+import { updateWorldLoop, playWorldSfx, SFX } from '../audio/sfx';
 
 /**
  * UFOs — `.OB` class 31 (constructor VA 0x13079, BON/UFO.SPR). See "The
@@ -160,8 +160,12 @@ export default class Ufos {
    */
   _hum(u) {
     const on = u.sprite.active && this._seen(u);
-    if (on && !(u.hum && u.hum.busy && u.hum.id === SFX.UFO_HUM)) u.hum = playSfx(SFX.UFO_HUM);
-    else if (!on && u.hum) { stopSfx(u.hum, SFX.UFO_HUM); u.hum = null; }
+    if (on) {
+      u.hum = updateWorldLoop(u.hum, SFX.UFO_HUM, this._scene.cameras.main, u.x, u.y);
+    } else {
+      u.hum?.stop();
+      u.hum = null;
+    }
   }
 
   _seen(u) {
@@ -552,7 +556,7 @@ export default class Ufos {
   }
 
   destroy() {
-    this.all.forEach((u) => { u.sprite.destroy(); stopSfx(u.hum, SFX.UFO_HUM); });
+    this.all.forEach((u) => { u.sprite.destroy(); u.hum?.stop(); });
     this._bits.forEach((b) => b.s.destroy());
     this.all = [];
     this._bits = [];

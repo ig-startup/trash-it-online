@@ -10,8 +10,7 @@ import MUSIC from './music.json';
  *
  * The three sequences of a section's .XMI are one tune at three volumes
  * (channel volume 43, 85, 127): the AUDIO CONF setting picks one through
- * table 0x96afa, or none (docs/re/front/options.md). The clone has no
- * AUDIO CONF yet, so it plays F.EXE's default, setting 3: the quiet one.
+ * table 0x96afa, or none (docs/re/front/options.md).
  *
  * Every section plays 0A's tune: G.EXE loads "0a.WVL" for all of them
  * (audio_init 0x16cc7), and this copy's has only the patches 0A.XMI uses.
@@ -23,7 +22,21 @@ const FADE = 0.01;        // s, so a cut phrase does not click
 
 /** Sequence per AUDIO CONF setting (`+0x2c`), table 0x96afa; -1 is none. */
 const TUNE_BY_SETTING = [2, -1, 1, 0];
-const SETTING = 3;        // front_init's default
+const MUSIC_KEY = 'trashit.music';
+
+export function musicSetting() {
+  try {
+    const saved = localStorage.getItem(MUSIC_KEY);
+    if (['0', '1', '2', '3'].includes(saved)) return Number(saved);
+  } catch {
+    // Use the default when browser storage is blocked.
+  }
+  return 3;
+}
+
+export function setMusicSetting(value) {
+  localStorage.setItem(MUSIC_KEY, String(value));
+}
 
 let ctx = null;
 let out = null;
@@ -56,7 +69,7 @@ export function initMusic(game) {
 /** music_start (0x170b6): the level's tune from its start, looping. */
 export function startMusic() {
   stopMusic();
-  const n = TUNE_BY_SETTING[SETTING];
+  const n = TUNE_BY_SETTING[musicSetting()];
   const tune = MUSIC.tunes[n];
   if (!ctx || !tune) return;
   begin(tune, 0);

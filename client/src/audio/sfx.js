@@ -75,39 +75,44 @@ export function toggleMute() {
   return muted;
 }
 
-/** Pan and attenuate a world sound relative to the visible play area. */
-export function playWorldSfx(id, camera, x, y, opts = {}) {
+function spatial(camera, x, y) {
   const view = camera.worldView;
   const dx = (x - view.centerX) / Math.max(1, view.width / 2);
   const dy = (y - view.centerY) / Math.max(1, view.height / 2);
-  const distance = Math.hypot(dx, dy);
-  return playSfx(id, {
-    ...opts,
+  return {
     pan: Math.max(-1, Math.min(1, dx)),
-    gain: 1 / (1 + distance * distance * 0.6),
-  });
+    gain: 1 / (1 + (dx * dx + dy * dy) * 0.6),
+  };
 }
 
-/** A quiet synthesized motor routed through the game's effects volume. */
-export function startMotor() {
-  if (!ctx || !out) return null;
-  const oscillator = ctx.createOscillator();
-  const gain = ctx.createGain();
-  oscillator.type = 'triangle';
-  oscillator.frequency.value = 42;
-  gain.gain.value = 0.045;
-  oscillator.connect(gain).connect(out);
-  oscillator.start();
-  return {
-    rev(rpm) {
-      oscillator.frequency.setTargetAtTime(42 + Math.min(rpm, 18000) / 230, ctx.currentTime, 0.05);
-    },
-    stop() {
-      oscillator.stop();
-      oscillator.disconnect();
-      gain.disconnect();
-    },
-  };
+export function playWorldSfx(id, camera, x, y, opts = {}) {
+  return playSfx(id, { ...opts, ...spatial(camera, x, y) });
+}
+
+/** Follow a moving source without restarting its sample or taking over a reused voice. */
+export function updateWorldLoop(loop, id, camera, x, y, rate) {
+  if (!loop?.active()) loop = startLoop(id, 'game', true);
+  if (!loop) return null;
+  const { voice } = loop;
+  const { pan, gain } = spatial(camera, x, y);
+  voice.volume.gain.value = gain;
+  if (voice.panner) voice.panner.pan.value = pan;
+  if (rate !== undefined) {
+    voice.base = rate;
+    setRate(voice);
+  }
+  return loop;
+}
+
+/** A loop owns one playback, even when the allocator reuses its slot. */
+export function startLoop(id, bank = 'game', moving = false) {
+  const sample = BANKS[bank].scripts[id].ops[0][1];
+  if (!buffers[bank][sample]) return null;
+  const voice = playSfx(id, { bank, moving });
+  if (!voice) return null;
+  const source = voice.src;
+  const active = () => voice.src === source && voice.busy;
+  return { voice, active, stop() { if (active()) free(voice); } };
 }
 
 /**
@@ -117,7 +122,7 @@ export function startMotor() {
  *   ticks before its first op — what `blow_walk_cells` and
  *   `play_sound_staggered` write into the new voice (+0x18) so a blow's
  *   cells do not all sound at once; `bank`: whose scripts (`playFrontSfx`)
- * @returns {object | null} the voice, for `stopSfx`
+ * @returns {object | null} the allocated voice
  */
 export function playSfx(id, opts = {}) {
   if (!ctx) return null;
@@ -128,6 +133,7 @@ export function playSfx(id, opts = {}) {
   if (!v) return null;
   Object.assign(v, {
     busy: true,
+    moving: opts.moving,
     id,
     bank,
     priority: script.priority,
@@ -158,11 +164,6 @@ export function playFrontSfx(id) {
 /** sound_stop_all (0x167b3): every voice — level_finish, the level's end. */
 export function stopAllSfx() {
   voices.forEach((v) => { if (v.busy) free(v); });
-}
-
-/** Stops a voice `playSfx` returned, if it is still that sound. */
-export function stopSfx(v, id) {
-  if (v && v.busy && (id === undefined || v.id === id)) free(v);
 }
 
 function allocVoice(priority) {
@@ -204,14 +205,14 @@ function startSample(v, index, rate) {
   const info = BANKS[v.bank].samples[index];
   v.sample = index;
   v.base = rate === -1 || rate === 0xffff ? info.rate : rate;
-  if (!buf || muted) return;
+  if (!buf) return;
   const src = ctx.createBufferSource();
   src.buffer = buf;
   if (info.loop) {
     src.loop = true;
     [src.loopStart, src.loopEnd] = info.loop;
   }
-  if (v.gain !== 1 || v.pan !== 0) {
+  if (v.moving || v.gain !== 1 || v.pan !== 0) {
     const gain = ctx.createGain();
     gain.gain.value = v.gain;
     src.connect(gain);
@@ -220,7 +221,14 @@ function startSample(v, index, rate) {
       pan.pan.value = v.pan;
       gain.connect(pan).connect(out);
     } else gain.connect(out);
-    v.route = () => { gain.disconnect(); pan?.disconnect(); };
+    v.volume = gain;
+    v.panner = pan;
+    v.route = () => {
+      gain.disconnect();
+      pan?.disconnect();
+      v.volume = null;
+      v.panner = null;
+    };
   } else src.connect(out);
   src.onended = () => {
     if (v.src !== src) return;
@@ -337,6 +345,7 @@ export const SFX = {
   GIT_STRUCK: 0x6a,       // git_struck_puff, bomb_blow
   SPIKE_MUTTER: 0x44,     // git_tick: a spike in view, every 16 ticks
   SPIKE_BRISTLE: 0x50,    // spike_tick
+  FORKLIFT: 0x14,         // ob_class_23_forklift
   HOOVER_ON: 0x16,        // hoover_tick: the motor, until put away
   HOOVER_OFF: 0x17,       // hoover_tick, spawn_dropped_hoover: winding down
   HOOVER_SUCK: 0x18,      // hoover_suck_box: a piece caught

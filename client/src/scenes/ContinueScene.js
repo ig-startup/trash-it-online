@@ -12,6 +12,7 @@ import { WIDTH, HEIGHT, layoutCamera } from '../display';
  */
 import Phaser from 'phaser';
 import { loadKeySets, LocalKeys, SOLO_EXTRA } from '../input/keySets';
+import { playFilm } from '../ui/films';
 import { playFrontSfx } from '../audio/sfx';
 
 const PIC_W = 320;
@@ -233,7 +234,7 @@ export default class ContinueScene extends Phaser.Scene {
     this.add.text(WIDTH / 2, HEIGHT / 2, 'ИГРА ОКОНЧЕНА', {
       fontSize: '40px', color: '#ff4444', stroke: '#000000', strokeThickness: 5,
     }).setOrigin(0.5);
-    this.time.delayedCall(3000, () => this.scene.start('MenuScene'));
+    playFilm(this, 'gameover', () => this.time.delayedCall(3000, () => this.scene.start('MenuScene')));
   }
 }
 

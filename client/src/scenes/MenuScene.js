@@ -1,3 +1,8 @@
+import { musicSetting, setMusicSetting } from '../audio/music';
+import { storySlots } from '../ui/storySlots';
+import { DEMO_LEVELS } from '../levels';
+import { installFilmSelector, playFilm } from '../ui/films';
+import { startTransition } from '../ui/title';
 import { roomScreen } from '../ui/roomScreen';
 import { QUALITY_LEVELS, quality, setQuality } from '../display';
 import Phaser from 'phaser';
@@ -62,6 +67,7 @@ export default class MenuScene extends Phaser.Scene {
             </div>
             <div class="options">
               <button data-option="story"></button>
+              <button data-option="story" class="load">Загрузить игру</button>
               <button data-option="battle"></button>
               <button data-option="arcade"></button>
               <button data-option="arcade"></button>
@@ -90,10 +96,48 @@ export default class MenuScene extends Phaser.Scene {
               ${QUALITY_LEVELS.map((level) => `<option value="${level}">×${level}</option>`).join('')}
             </select>
           </label>
+          <label class="quality">Музыка
+            <select name="music">
+              <option value="1">Выкл.</option>
+              <option value="3">Тихо</option>
+              <option value="2">Средне</option>
+              <option value="0">Громко</option>
+            </select>
+          </label>
           <p class="build">build ${__BUILD_STAMP__}</p>
         </footer>
       </article>
     `);
+    const demos = ['2D', '3D', '4D', '0D', '1D'].map((id) => `level_${id}`)
+      .filter((id) => DEMO_LEVELS.includes(id));
+    if (demos.length) {
+      let timer;
+      const reset = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (sm.roomCode || screen.contains(document.activeElement)) return;
+          const index = this._demoIndex || 0;
+          this._demoIndex = (index + 1) % demos.length;
+          this.scene.start('GameScene', { local: true, demo: true, levelId: demos[index] });
+        }, 30000);
+      };
+      const events = ['keydown', 'pointerdown', 'pointermove'];
+      events.forEach((name) => window.addEventListener(name, reset));
+      this.events.once('shutdown', () => {
+        clearTimeout(timer);
+        events.forEach((name) => window.removeEventListener(name, reset));
+      });
+      reset();
+    }
+    installFilmSelector(this);
+    if (!this._introSeen) {
+      this._introSeen = true;
+      const intros = ['gt', 'arcalogo', 'front'];
+      const next = () => {
+        if (intros.length) playFilm(this, intros.shift(), next);
+      };
+      next();
+    }
     this._errorText = screen.querySelector('.message');
     this._errorText.textContent = data?.message || '';
     const form = screen.querySelector('form');
@@ -111,6 +155,15 @@ export default class MenuScene extends Phaser.Scene {
         this._updateOptions();
       };
     });
+    screen.querySelector('nav').onkeydown = (event) => {
+      const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (!offset) return;
+      event.preventDefault();
+      const buttons = [...this._modeButtons];
+      const next = buttons[(buttons.indexOf(event.target) + offset + buttons.length) % buttons.length];
+      next.focus();
+      next.click();
+    };
     this._countButtons.forEach((button, index) => {
       button.onclick = () => {
         this._localCount = index + 1;
@@ -119,7 +172,10 @@ export default class MenuScene extends Phaser.Scene {
     });
     this._countLabel = screen.querySelector('.count-label');
     this._options = screen.querySelectorAll('[data-option]');
-    const [password, battle, level, teams] = this._options;
+    const [password, load, battle, level, teams] = this._options;
+    load.onclick = () => storySlots(this, null, (save) => {
+      if (save) this._playLocal(save);
+    });
     password.onclick = () => {
       const input = window.prompt('Пароль мира (пусто — с начала)', this._password || '');
       if (input !== null) this._password = input.trim().toLowerCase();
@@ -138,10 +194,26 @@ export default class MenuScene extends Phaser.Scene {
       this._updateOptions();
     };
     this._updateOptions();
+    const music = screen.querySelector('[name=music]');
+    music.value = String(musicSetting());
+    music.onchange = () => {
+      try {
+        setMusicSetting(music.value);
+      } catch {
+        this._errorText.textContent = 'Не удалось сохранить настройку музыки';
+        music.value = String(musicSetting());
+      }
+    };
     const graphics = screen.querySelector('[name=quality]');
     graphics.value = String(quality);
     graphics.onchange = () => setQuality(this.game, graphics.value);
-    screen.querySelector('.play').onclick = () => this._playLocal();
+    screen.querySelector('.play').onclick = () => {
+      if (this._selectedMode === 'battle' && this._localCount < 2) {
+        this._errorText.textContent = 'Для битвы нужно минимум два игрока';
+        return;
+      }
+      startTransition(screen, () => this._playLocal());
+    };
     screen.querySelector('.keys').onclick = () => this.scene.start('KeysScene');
     code.oninput = () => {
       code.value = code.value.toUpperCase().replace(/[^A-Z]/g, '');
@@ -183,6 +255,7 @@ export default class MenuScene extends Phaser.Scene {
       this.scene.start('LobbyScene', {
         roomCode: data.code,
         mode: this._selectedMode,
+        arcadeRow: this._arcadeRow,
         hostId: data.playerId,
         players: [
           {
@@ -243,28 +316,24 @@ export default class MenuScene extends Phaser.Scene {
     });
     this._countLabel.textContent = this._selectedMode === 'arcade' ? 'Игроков в команде' : 'Игроков';
     this._options.forEach((button) => { button.hidden = button.dataset.option !== this._selectedMode; });
-    const [password, battle, level, teams] = this._options;
+    const [password, load, battle, level, teams] = this._options;
+    load.hidden = this._selectedMode !== 'story';
     password.textContent = this._password ? `Пароль: ${this._password.toUpperCase()}` : 'Начать с пароля';
     battle.textContent = `Набор ${this._battleSet + 1} из ${BATTLES.sets.length} · ${BATTLES.sets[this._battleSet].length} ур.`;
     const row = ARCADE[this._arcadeRow];
     level.textContent = `${row.level.replace('level_', '')} · ${missionText(row.mission)}`;
     teams.textContent = `Команд: ${this._arcadeTeams}`;
     const create = this._createButton;
-    create.disabled = !['coop', 'battle'].includes(this._selectedMode);
+    create.disabled = !['coop', 'battle', 'arcade'].includes(this._selectedMode);
     create.textContent = create.disabled ? 'Только за одним компьютером' : 'Создать комнату';
   }
 
   /** Straight into the game, everyone at this keyboard — no server. */
-  _playLocal() {
+  _playLocal(save = null) {
     const players = PLAYER_COLORS.slice(0, this._localCount).map((color, i) => ({
       id: `p${i + 1}`, name: `ИГРОК ${i + 1}`, color, pad: i,
     }));
     if (this._selectedMode === 'battle') {
-      // the original's battle is for two to four
-      if (players.length < 2) {
-        this._errorText.textContent = 'Для битвы нужно минимум два игрока';
-        return;
-      }
       const localBattle = new LocalBattle(this._battleSet, players.map((p) => p.id));
       const first = localBattle.current();
       this.scene.start('GameScene', {
@@ -275,7 +344,7 @@ export default class MenuScene extends Phaser.Scene {
     }
     if (this._selectedMode === 'story') {
       // the map checks the password against its own list (VA 0x15d55)
-      this.scene.start('WorldMapScene', { players, password: this._password || null, arrived: true });
+      this.scene.start('WorldMapScene', { players, save, password: this._password || null, arrived: !save });
       return;
     }
     if (this._selectedMode === 'arcade') {

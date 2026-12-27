@@ -36,6 +36,7 @@ import level as level_fmt
 import pal
 import ob
 import scn
+import recording
 import _png
 
 ORIG = os.path.join(REPO, "Trash-it-original")
@@ -275,7 +276,11 @@ def export(name):
         with open(os.path.join(LEVELS, name + ".SDE"), "rb") as fh:
             sde = struct.unpack_from("<8i", fh.read(0x20))
         r, g, b = palette[tex[1][2][0]]
-        backdrop = {"toTop": bool(sde[3]), "fill": (r << 16) | (g << 8) | b}
+        backdrop = {
+            "distance": sde[0], "scale": sde[1], "shift": sde[2],
+            "toTop": bool(sde[3]), "scrollX": sde[4], "scrollY": sde[5],
+            "fill": (r << 16) | (g << 8) | b,
+        }
 
     # one atlas frame per (shape, size) actually used
     shapes, sizes = {}, {}
@@ -654,6 +659,10 @@ def export(name):
             "box": {"left": x - 0x50, "right": x + 0x50,
                     "top": y - 0x80, "bottom": 0x80 + HEADROOM},
             **bonus_round(name, out_dir, prefix)}
+    demo_path = os.path.join(LEVELS, name + ".J")
+    if os.path.isfile(demo_path):
+        with open(demo_path, "rb") as fh:
+            data["demo"] = recording.decode(fh.read())
     with open(os.path.join(OUT_LEVELS, "level_%s.json" % name), "w") as fh:
         json.dump(data, fh, separators=(",", ":"))
         fh.write("\n")
@@ -686,7 +695,7 @@ def play_order(ids):
                                      for i, lid in enumerate(ids))]
 
 
-def write_index(ids, bonus=()):
+def write_index(ids, bonus=(), demos=()):
     """Write the play order.
 
     The order lives in shared/ because both sides need it: the client to
@@ -694,7 +703,10 @@ def write_index(ids, bonus=()):
     """
     with open(SHARED_ORDER, "w") as fh:
         # the bonus screens are played off the story's map only
-        json.dump({"order": ids, "bonus": list(bonus)}, fh, indent=1)
+        index = {"order": ids, "bonus": list(bonus)}
+        if demos:
+            index["demos"] = list(demos)
+        json.dump(index, fh, indent=1)
         fh.write("\n")
 
 
@@ -703,7 +715,7 @@ def main(argv):
         # The T* and U* files are the worlds' side levels — numbers 29
         # and 30 on the F.EXE maps, the only story levels with a `.J`:
         # G.EXE plays them back from it as a show that cannot be won
-        # (docs/re/front/side-levels.md); the clone leaves them out.
+        # (docs/re/front/side-levels.md).
         every = sorted({os.path.splitext(f)[0] for f in os.listdir(LEVELS)
                         if f.upper().endswith(".WAM")})
         # Twelve more (CC, CH, … DS) hold a single object on a 288x160
@@ -712,7 +724,8 @@ def main(argv):
         def playable(n):
             wam = open(os.path.join(LEVELS, n + ".WAM"), "rb").read()
             return struct.unpack_from("<H", wam, 4)[0] >= MIN_OBJECTS
-        names = [n for n in every if n[0] not in "TU" and playable(n)]
+        names = [n for n in every if playable(n) and
+                 (n[0] not in "TU" or os.path.isfile(os.path.join(LEVELS, n + ".J")))]
     elif argv and argv[0] == "--bonus":
         names = [c + w for w in BONUS_WORLDS for c in "CD"]
     else:
@@ -736,8 +749,13 @@ def main(argv):
                 ids.append(lid)
     ids = list(dict.fromkeys(ids))
     bonus = sorted(i for i in ids if is_bonus(i[len("level_"):]))
-    seen = play_order([i for i in ids if i not in bonus])
-    write_index(seen, bonus)
+    demos = []
+    for lid in ids:
+        with open(os.path.join(OUT_LEVELS, lid + ".json")) as fh:
+            if json.load(fh).get("demo"):
+                demos.append(lid)
+    seen = play_order([i for i in ids if i not in bonus and not i.startswith(("level_T", "level_U"))])
+    write_index(seen, bonus, sorted(demos))
     print("%d levels in the play order -> %s" % (len(seen), SHARED_ORDER))
 
 

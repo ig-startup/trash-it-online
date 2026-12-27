@@ -45,6 +45,7 @@ class GameRoom {
      * @type {null|{set: number, levels: object[], index: number, points: Object<string, number>, tieBreak: boolean}}
      */
     this.battle = null;
+    this.arcade = null;
 
     /** Called when the level ends by itself — the clock in a battle. */
     this.onLevelEnd = null;
@@ -89,6 +90,25 @@ class GameRoom {
 
     // Initialise object map: objectId → { hp }
     this.objects.clear();
+    this.rubble = new Set();
+    this.fuses = new Set();
+    this.carriers = new Map();
+    this.nextItemId = 0;
+    this.devices = {
+      cannon: levelData.cannons?.length || 0,
+      sucker: levelData.suckers?.length || 0,
+      seesaw: levelData.seesaws?.length || 0,
+      teleporter: levelData.tellies?.length || 0,
+    };
+    this.carryable = new Set();
+    for (const [kind, items] of Object.entries({
+      lead: levelData.weights, ball: levelData.balls, sucker: levelData.suckers, dynamite: levelData.dynamite,
+    })) {
+      (items || []).forEach((item, index) => {
+        if (kind !== 'dynamite' || item.lit_by === 'hammer') this.carryable.add(`${kind}:${index}`);
+      });
+    }
+    this.dynamiteCount = levelData.dynamite?.length || 0;
     const destructibles = levelData.destructibles || [];
     for (const obj of destructibles) {
       // Blocks the original marks unbreakable are scenery and structure;
@@ -104,6 +124,18 @@ class GameRoom {
     this.active = active ? new Set(active) : null;
     this.state = 'playing';
 
+    if (this.arcade) {
+      this.arcade.started = Date.now();
+      this.timer = setInterval(() => {
+        const tenths = this.arcadeTime();
+        this._emit(EVENTS.TIMER_TICK, { tenths });
+        if (tenths >= 36000) {
+          this._endLevel(true);
+          this.onLevelEnd?.();
+        }
+      }, 100);
+      return;
+    }
     // Tick every second
     this.timer = setInterval(() => {
       this.timeLeft--;
@@ -139,6 +171,9 @@ class GameRoom {
     if (!this.players.has(socketId)) return false;
     if (this.active && !this.active.has(socketId)) return false;
 
+    this.carriers.forEach((owner, id) => {
+      if (owner === socketId) this.carriers.delete(id);
+    });
     this.rung.push(socketId);
     const event = { playerId: socketId, place: this.rung.length };
     if (Number.isFinite(position?.x) && Number.isFinite(position?.y)) {
@@ -177,6 +212,13 @@ class GameRoom {
     this._clearTimer();
     this.state = 'ended';
     const places = [...this.rung];
+    if (this.arcade) {
+      const a = this.arcade;
+      const time = timeout ? null : this.arcadeTime();
+      a.times.push({ id: a.players[a.current], time });
+      this._emit(EVENTS.LEVEL_COMPLETE, { arcade: { times: a.times, time } });
+      return;
+    }
     if (!this.battle) {
       this._emit(EVENTS.LEVEL_COMPLETE, { winnerId: null, places });
       return;
@@ -192,6 +234,29 @@ class GameRoom {
       winnerId: null, places, award, points: { ...b.points }, timeout,
       battle: { level: b.index + 1, of: b.levels.length, tieBreak: b.tieBreak },
     });
+  }
+
+  /** Each connected player takes one turn on the chosen arcade level. */
+  startArcade(row) {
+    const index = Number.isInteger(row) && BATTLES.arcade[row] ? row : 0;
+    this.arcade = { entry: BATTLES.arcade[index], players: [...this.players.keys()], current: 0, times: [] };
+    return this.arcadeStep();
+  }
+
+  arcadeTime() {
+    return Math.min(36000, Math.max(0, Math.floor((Date.now() - this.arcade.started) / 100)));
+  }
+
+  arcadeStep() {
+    const a = this.arcade;
+    while (a.current < a.players.length && !this.players.has(a.players[a.current])) a.current += 1;
+    if (a.current === a.players.length) return { over: true, times: a.times };
+    const times = a.times.map((item) => item.time).filter((time) => time !== null);
+    return {
+      level: a.entry.level, active: [a.players[a.current]],
+      arcade: { entry: a.entry, teams: a.players.length, current: a.current,
+        best: times.length ? Math.min(...times) : null },
+    };
   }
 
   /**
@@ -244,7 +309,7 @@ class GameRoom {
    * @param {number} seconds
    */
   addTime(seconds) {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' || this.arcade) return;
     const add = Math.max(0, Math.min(600, Math.floor(Number(seconds) || 0)));
     if (!add) return;
     this.timeLeft += add;
@@ -256,8 +321,8 @@ class GameRoom {
    * @param {string} socketId
    * @param {string} objectId
    */
-  handleObjectHit(socketId, objectId, force = 1) {
-    if (this.state !== 'playing') return;
+  handleObjectHit(socketId, objectId, force = 1, mask) {
+    if (!this._canInteract(socketId) || !Number.isFinite(force) || force <= 0) return;
 
     const obj = this.objects.get(objectId);
     if (!obj) return;
@@ -272,8 +337,86 @@ class GameRoom {
 
     if (obj.hp <= 0) {
       this.objects.delete(objectId);
-      this._emit(EVENTS.OBJECT_DESTROYED, { objectId });
+      this.rubble.add(objectId);
+      const event = { objectId };
+      if (Number.isInteger(mask) && mask >= 0 && mask <= 0x7ffff) event.mask = mask;
+      this._emit(EVENTS.OBJECT_DESTROYED, event);
+    } else {
+      this._emit(EVENTS.OBJECT_DAMAGED, { objectId, hp: obj.hp });
     }
+  }
+
+  _canInteract(socketId) {
+    return this.state === 'playing' && this.players.has(socketId)
+      && (!this.active || this.active.has(socketId)) && !this.rung.includes(socketId);
+  }
+
+  lightDynamite(socketId, index) {
+    if (!this._canInteract(socketId) || !Number.isInteger(index)
+        || index < 0 || index >= this.dynamiteCount || this.fuses.has(index)) return;
+    this.fuses.add(index);
+    this._emit(EVENTS.DYNAMITE_LIT, { index, playerId: socketId });
+  }
+
+  clearRubble(socketId, objectId) {
+    if (!this._canInteract(socketId) || !this.rubble.delete(objectId)) return;
+    this._emit(EVENTS.RUBBLE_CLEARED, { objectId, playerId: socketId });
+  }
+
+  device(playerId, { kind, index, action, x, y, speed, end }) {
+    if (!this._canInteract(playerId) || !Number.isInteger(index)
+        || index < 0 || !(index < this.devices[kind])) return;
+    if (kind === 'cannon' && action === 'push') {
+      if (![x, y, speed].every(Number.isFinite) || Math.abs(speed) > 24) return;
+    } else if (kind === 'seesaw' && action === 'tip') {
+      if (![0, 1].includes(end) || !Number.isFinite(speed) || speed < 0 || speed > 24) return;
+    } else if (kind === 'teleporter' && action === 'send') {
+      // The receiving client observes the passenger through player updates.
+    } else if (!['cannon', 'sucker'].includes(kind) || action !== 'hit') return;
+    this._emit(EVENTS.DEVICE, { playerId, kind, index, action, x, y, speed, end });
+  }
+
+  _itemLeader() {
+    if (!this.active || this.active.has(this.hostId)) return this.hostId;
+    return [...this.active].find((id) => this.players.has(id));
+  }
+
+  spawnItem(playerId, { kind, x, y, vx, vy }) {
+    if (!this._canInteract(playerId) || !['ball', 'timmy'].includes(kind)) return;
+    if (kind === 'ball' && playerId !== this._itemLeader()) return;
+    if (![x, y, vx, vy].every(Number.isFinite)) return;
+    const id = 'spawn:' + this.nextItemId++;
+    this.carryable.add(id);
+    this._emit(EVENTS.ITEM_SPAWN, { id, kind, x, y, vx, vy });
+  }
+
+  moveItems(playerId, items) {
+    if (this.state !== 'playing' || playerId !== this._itemLeader() || !Array.isArray(items)) return;
+    const updates = [];
+    for (const item of items.slice(0, 256)) {
+      if (!this.carryable.has(item?.id) || this.carriers.has(item.id)) continue;
+      const { id, x, y, vx, vy, flying, removed } = item;
+      if (removed === true && id.startsWith('spawn:')) {
+        this.carryable.delete(id);
+        updates.push({ id, removed });
+      } else if ([x, y, vx, vy].every(Number.isFinite) && typeof flying === 'boolean') {
+        updates.push({ id, x, y, vx, vy, flying });
+      }
+    }
+    if (updates.length) this._emit(EVENTS.ITEM_MOVE, { playerId, items: updates });
+  }
+
+  carry(playerId, { id, action, x, y, vx = 0, vy = 0 }) {
+    if (!this._canInteract(playerId) || !this.carryable.has(id)) return;
+    if (![x, y, vx, vy].every(Number.isFinite)) return;
+    const owner = this.carriers.get(id);
+    if (action === 'pick') {
+      if (owner || [...this.carriers.values()].includes(playerId)) return;
+      this.carriers.set(id, playerId);
+    } else if (action === 'release' && owner === playerId) {
+      this.carriers.delete(id);
+    } else return;
+    this._emit(EVENTS.CARRY, { playerId, id, action, x, y, vx, vy });
   }
 
   /**
@@ -290,6 +433,9 @@ class GameRoom {
    */
   removePlayer(socketId) {
     this.players.delete(socketId);
+    this.carriers?.forEach((owner, id) => {
+      if (owner === socketId) this.carriers.delete(id);
+    });
   }
 }
 

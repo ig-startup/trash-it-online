@@ -91,6 +91,26 @@ describe('GameRoom', () => {
   });
 
   // -----------------------------------------------------------------------
+  test('arcade plays one turn per player and keeps the best time', () => {
+    room.addPlayer({ id: 'player-2' });
+    const first = room.startArcade(1);
+    expect(first).toMatchObject({ level: 'level_1K', active: ['player-1'] });
+    room.startGame(LEVEL_DATA, first.active);
+    jest.advanceTimersByTime(1350);
+    expect(room.handleBellHit('player-2')).toBe(false);
+    expect(room.handleBellHit('player-1')).toBe(true);
+    room.arcade.current += 1;
+    const second = room.arcadeStep();
+    expect(second).toMatchObject({ active: ['player-2'], arcade: { best: 13 } });
+    room.startGame(LEVEL_DATA, second.active);
+    jest.advanceTimersByTime(2500);
+    expect(room.handleBellHit('player-2')).toBe(true);
+    room.arcade.current += 1;
+    expect(room.arcadeStep()).toEqual({
+      over: true, times: [{ id: 'player-1', time: 13 }, { id: 'player-2', time: 25 }],
+    });
+  });
+
   // Test 5: bell_hit in coop → level_complete with winnerId=null
   // -----------------------------------------------------------------------
   test('should handle bell_hit in coop mode', () => {
@@ -130,6 +150,61 @@ describe('GameRoom', () => {
   // -----------------------------------------------------------------------
   // Test 7: object_hit decreases hp; at hp=0 emits object_destroyed
   // -----------------------------------------------------------------------
+  test('shares spawned items and accepts movement only from the active leader', () => {
+    room.addPlayer({ id: 'host-1' });
+    room.startGame(LEVEL_DATA, ['player-1']);
+    const ball = { kind: 'ball', x: 10, y: 20, vx: 3, vy: -4 };
+    room.spawnItem('host-1', ball);
+    room.spawnItem('player-1', ball);
+    room.spawnItem('player-1', { ...ball, kind: 'timmy' });
+    const spawns = io._emitted.filter((e) => e.event === EVENTS.ITEM_SPAWN);
+    expect(spawns).toHaveLength(2);
+    const move = { ...ball, id: 'spawn:0', flying: true };
+    room.moveItems('host-1', [move]);
+    room.moveItems('player-1', [move, { ...move, id: 'unknown' }, { ...move, x: NaN }]);
+    room.carry('player-1', { ...move, action: 'pick' });
+    room.moveItems('player-1', [move]);
+    room.carry('player-1', { ...move, action: 'release' });
+    room.moveItems('player-1', [{ ...move, flying: false }]);
+    room.moveItems('player-1', [{ id: move.id, removed: true }]);
+    room.moveItems('player-1', [move]);
+    expect(io._emitted.filter((e) => e.event === EVENTS.ITEM_MOVE)).toHaveLength(3);
+    expect(room.carryable.has(move.id)).toBe(false);
+  });
+
+  test('only the carrier can release a placed item', () => {
+    room.addPlayer({ id: 'player-2' });
+    room.startGame({ ...LEVEL_DATA, weights: [{}] });
+    const pick = { id: 'lead:0', action: 'pick', x: 10, y: 20 };
+    room.carry('player-1', pick);
+    room.carry('player-2', pick);
+    room.carry('player-2', { ...pick, action: 'release' });
+    expect(room.carriers.get(pick.id)).toBe('player-1');
+    room.carry('player-1', { ...pick, action: 'release', vx: 3, vy: -4 });
+    expect(room.carriers.size).toBe(0);
+    expect(io._emitted.filter((e) => e.event === EVENTS.CARRY)).toHaveLength(2);
+  });
+
+  test('shares partial damage, lights each fuse once and clears each piece once', () => {
+    room.addPlayer({ id: 'player-2' });
+    room.startGame({ ...LEVEL_DATA, dynamite: [{}] });
+    room.handleObjectHit('player-1', 'obj_1', 1);
+    expect(io._emitted.at(-1)).toMatchObject({
+      event: EVENTS.OBJECT_DAMAGED, data: { objectId: 'obj_1', hp: 1 },
+    });
+    room.handleObjectHit('player-2', 'obj_1', 1, 0x3fff);
+    expect(io._emitted.at(-1)).toMatchObject({
+      event: EVENTS.OBJECT_DESTROYED, data: { objectId: 'obj_1', mask: 0x3fff },
+    });
+    room.lightDynamite('player-1', 0);
+    room.lightDynamite('player-2', 0);
+    room.lightDynamite('player-1', 1);
+    room.clearRubble('player-2', 'obj_1');
+    room.clearRubble('player-1', 'obj_1');
+    expect(io._emitted.filter((e) => e.event === EVENTS.DYNAMITE_LIT)).toHaveLength(1);
+    expect(io._emitted.filter((e) => e.event === EVENTS.RUBBLE_CLEARED)).toHaveLength(1);
+  });
+
   test('should handle object_hit', () => {
     room.startGame(LEVEL_DATA);
 

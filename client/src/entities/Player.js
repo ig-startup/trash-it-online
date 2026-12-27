@@ -6,7 +6,7 @@ import {
   PROP_ANIMS, PROP_FRAME_INFO, HAMMER_BY_SLOT, HOOVER_BY_SLOT, hasProps, addProp, setPropFrame, setPropScale, propKey,
 } from './props';
 import { JACK_FRAME_INFO, JACK_SCALE } from './jackSprites';
-import { playSfx, stopSfx, SFX } from '../audio/sfx';
+import { playSfx, startLoop, SFX } from '../audio/sfx';
 import { MAX_CHARGE } from '../../../shared/constants.mjs';
 import {
   hammerAt, hammerKey, hammerFrameInfo, hammerScale, FIRST_HAMMER,
@@ -145,6 +145,7 @@ const HAMMER_STRIP_STOW = range('hatReach', 0, 19);
 const ENTER_SOUND = {
   rise: SFX.JUMP,
   land: SFX.JUMP,
+  hardLand: SFX.HARD_LANDING,
   pound: SFX.POUND,
   windupSide: SFX.WINDUP_SIDE,
   windupOver: SFX.WINDUP_OVER,
@@ -197,6 +198,12 @@ const STATES = {
   fall: { slot: 31, anim: 'fall', ms: 80, loop: true, profile: 'slow' },
   // 0x2b3ac, slot 74 — the ground pound: Down + BUT2 in the air (docs/re/jack/keyboard.md)
   pound: { slot: 74, anim: 'pound', ms: Infinity, hold: true, pound: true, profile: 'pound' },
+  // jack_hard_landing 0x29828: use the available landing and recovery
+  // frames until the slot 58 strip (JACKS.SPR 301–316) is exported.
+  hardLand: {
+    slot: 58, ms: 3 * TICK_MS, next: 'stand', locks: true,
+    strip: [['land', 2], ['land', 3], ...Array.from({ length: 14 }, (_, i) => ['getUp', i])],
+  },
   // 0x25a3e, slot 32 — hitting the ground
   land: { slot: 32, anim: 'land', ms: 45, next: 'stand' },
   // 0x22b91, slot 5 — the jump: frames 6-12 of the sheet, which sit inside
@@ -530,6 +537,7 @@ export default class Player extends Phaser.Physics.Arcade.Image {
     this._chargeStep = 0;
     this._skidVx = 0;          // the skid's speed last tick, for the bounce
     this._runTicks = 0;        // +0x5a: ticks run with the arrow agreeing
+    this._fallStart = y;
     this._roll = null;         // the roll's frame clock and readiness
     this._jumpBoost = 0;       // what is left of a held jump's extra lift
     this._hammerHidden = true;  // in the hat, per the game's list flags
@@ -639,10 +647,28 @@ export default class Player extends Phaser.Physics.Arcade.Image {
    * which shifts it by `w - 2 * anchor` — up to 20 px on a strike frame,
    * and far more on a hammer frame whose anchor lies outside it.
    */
+  /** A local victory pose after the bell has taken Jack out of play. */
+  victoryFlip() {
+    const frames = this._frames.tumble;
+    this.art.setVisible(true);
+    this.scene.tweens.addCounter({
+      from: 0, to: frames.length, duration: frames.length * 3 * TICK_MS,
+      onUpdate: (tween) => {
+        const progress = tween.getValue() / frames.length;
+        applyJackFrame(this.art, frames[Math.min(frames.length - 1, Math.floor(tween.getValue()))]);
+        this._victoryLift = 64 * Math.sin(Math.PI * progress);
+      },
+      onComplete: () => {
+        this._victoryLift = 0;
+        this.art.setVisible(false);
+      },
+    });
+  }
+
   _syncArt() {
     if (!this.art || !this.art.active) return;
     const flip = this._facingLeft;
-    this.art.setPosition(this.x, this.y);
+    this.art.setPosition(this.x, this.y - (this._victoryLift || 0));
     this.art.setFlipX(flip);
     const info = JACK_FRAME_INFO[`${this.art.texture.key}|${this.art.frame.name}`];
     Player._anchor(this.art, info, flip);
@@ -827,6 +853,11 @@ export default class Player extends Phaser.Physics.Arcade.Image {
     const downOnly = cursors.down.isDown && !across && !cursors.up.isDown && !but2;
 
     this._advanceAnim(now);
+    const drop = this.y - this._fallStart;
+    const airborne = ['rise', 'fall', 'flip'].includes(this.state);
+    if (onGround || body.velocity.y < 0 || (!airborne && this.state !== 'pound')) {
+      this._fallStart = this.y;
+    }
     const spec = STATES[this.state] || STATES.stand;
     const ticks = dt * ORIGINAL_HZ;
     this._invuln = Math.max(0, this._invuln - ticks);
@@ -849,7 +880,7 @@ export default class Player extends Phaser.Physics.Arcade.Image {
       return;
     }
     if (spec.pound) {
-      this._poundTick(cursors, body, dt, now, onGround);
+      this._poundTick(cursors, body, dt, now, onGround, drop);
       return;
     }
     if (this._checkCrusher(body, now, onGround)) return;
@@ -979,6 +1010,19 @@ export default class Player extends Phaser.Physics.Arcade.Image {
       return;
     }
 
+    // Shared air tail 0x22d31, including the somersault (keyboard.md).
+    if (!onGround && airborne
+        && cursors.down.isDown && but2Pressed) {
+      this._roll = null;
+      this._startPound(body, now);
+      return;
+    }
+    if (onGround && drop > 358 && airborne) {
+      this._roll = null;
+      body.setVelocityX(0);
+      this._enter('hardLand', now);
+      return;
+    }
     // ── With the hammer out, BUT2 swings it (0x23499, 0x236b9) ────────────
     // Held alone, the sideways windup; with a direction, the overhead one.
     if (this._armed && onGround) {
@@ -1099,14 +1143,6 @@ export default class Player extends Phaser.Physics.Arcade.Image {
           this._jumpBoost = Math.max(0, this._jumpBoost - JUMP_BOOST_DECAY * dt * ORIGINAL_HZ);
         }
       }
-    }
-
-    // Down held and BUT2 pressed, in the jump or the fall: the ground pound
-    // (input_down_and_jump 0x20eb5, from the shared tail 0x22d31).
-    if (!onGround && (this.state === 'rise' || this.state === 'fall')
-        && cursors.down.isDown && but2Pressed) {
-      this._startPound(body, now);
-      return;
     }
 
     if (!onGround) {
@@ -1966,6 +2002,7 @@ export default class Player extends Phaser.Physics.Arcade.Image {
    * steers (profile 2); the hammer's frame is that of the state, none.
    */
   _startPound(body, now) {
+    this._poundSpeed = 0;
     body.setGravityY(this.scene.physics.world.gravity.y * 3);
     this._enter('pound', now);
   }
@@ -1977,7 +2014,8 @@ export default class Player extends Phaser.Physics.Arcade.Image {
    * his feet, which the scene turns on the timmies, suckers and the bell
    * in it. Up at a ladder catches it as in the air (0x2b60c).
    */
-  _poundTick(cursors, body, dt, now, onGround) {
+  _poundTick(cursors, body, dt, now, onGround, drop) {
+    if (!onGround) this._poundSpeed = Math.max(0, body.velocity.y / ORIGINAL_HZ);
     this._steer(cursors, body, dt, PROFILES.pound);
     if (cursors.up.isDown && this.ladder && this._regrab <= 0
         && Math.abs(body.velocity.x) < LADDER.grabSpeed && this.ladder.at(this.x, this.y)) {
@@ -1989,9 +2027,12 @@ export default class Player extends Phaser.Physics.Arcade.Image {
     body.setGravityY(0);
     const running = Math.abs(body.velocity.x) > perS(10000);
     if (!running) body.setVelocityX(0);
-    this._enter(running ? 'walk' : 'stand', now);
+    if (drop > 358) body.setVelocityX(0);
+    const landing = running ? 'walk' : 'stand';
+    this._enter(drop > 358 ? 'hardLand' : landing, now);
     if (this.isLocal) playSfx(SFX.STOMP);
     this.emit('stomp', {
+      speed: this._poundSpeed,
       box: new Phaser.Geom.Rectangle(Math.round(this.x) - 8, Math.round(this.y) - 6, 18, 7),
     });
   }
@@ -2212,9 +2253,11 @@ export default class Player extends Phaser.Physics.Arcade.Image {
       this.vac.setVisible(!this._vacHidden);
       // hoover_tick (VA 0x6166f, 0x6160d): its motor runs from the list's
       // show until its hide, and winds down after
-      if (this.isLocal && !this._vacHidden && !this._vacHum) this._vacHum = playSfx(SFX.HOOVER_ON);
+      if (this.isLocal && !this._vacHidden && !this._vacHum?.active()) {
+        this._vacHum = startLoop(SFX.HOOVER_ON);
+      }
       if (this._vacHidden && this._vacHum) {
-        stopSfx(this._vacHum, SFX.HOOVER_ON);
+        this._vacHum.stop();
         this._vacHum = null;
         playSfx(SFX.HOOVER_OFF);
       }
@@ -2290,6 +2333,7 @@ export default class Player extends Phaser.Physics.Arcade.Image {
 
   /** Also tears down the separate art image and its post-update hook. */
   destroy(fromScene) {
+    this._vacHum?.stop();
     if (this.scene) {
       this.scene.events.off(Phaser.Scenes.Events.POST_UPDATE, this._syncArt);
     }
