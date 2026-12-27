@@ -23,6 +23,7 @@ import Suckers from './suckers';
 import Tellies from './tellies';
 import Ufos from './ufos';
 import Seesaws from './seesaws';
+import { createStreet } from './street';
 import Gits from './gits';
 import Bonuses from './bonuses';
 import Popups from './popups';
@@ -262,7 +263,11 @@ export default class GameScene extends Phaser.Scene {
     const width = streetRight - streetLeft + BACKDROP_PAD * 2;
     const top = -BACKDROP_PAD * 2;
     this._backdrop = null;
-    if (level.background && this.textures.exists(this._bgKey(level))) {
+    this._projectStreet = null;
+    if (this.game.renderer.type === Phaser.WEBGL && level.ground && level.background && level.floor
+        && this.textures.exists(this._bgKey(level)) && this.textures.exists(this._floorKey(level))) {
+      this._projectStreet = createStreet(this, level, this._bgKey(level), this._floorKey(level));
+    } else if (level.background && this.textures.exists(this._bgKey(level))) {
       const src = this.textures.get(this._bgKey(level)).getSourceImage();
       const tileWidth = src.width * this._bgScale;
       const tileHeight = src.height * this._bgScale;
@@ -1408,6 +1413,7 @@ export default class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setZoom(WIDTH * DENSITY / this._cam.width);
     cam.centerOn(x, this._cam.y);
+    this._projectStreet?.(x, this._cam.y, this._cam.width);
     if (this._backdrop) this._backdrop.tilePositionX = -x * 0.35 / this._bgScale;
   }
 
