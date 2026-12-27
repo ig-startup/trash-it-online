@@ -1,3 +1,4 @@
+import { DEMO_LEVELS } from '../levels';
 import { roomScreen } from '../ui/roomScreen';
 import { QUALITY_LEVELS, quality, setQuality } from '../display';
 import Phaser from 'phaser';
@@ -94,6 +95,27 @@ export default class MenuScene extends Phaser.Scene {
         </footer>
       </article>
     `);
+    const demos = ['2D', '3D', '4D', '0D', '1D'].map((id) => `level_${id}`)
+      .filter((id) => DEMO_LEVELS.includes(id));
+    if (demos.length) {
+      let timer;
+      const reset = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (sm.roomCode || screen.contains(document.activeElement)) return;
+          const index = this._demoIndex || 0;
+          this._demoIndex = (index + 1) % demos.length;
+          this.scene.start('GameScene', { local: true, demo: true, levelId: demos[index] });
+        }, 30000);
+      };
+      const events = ['keydown', 'pointerdown', 'pointermove'];
+      events.forEach((name) => window.addEventListener(name, reset));
+      this.events.once('shutdown', () => {
+        clearTimeout(timer);
+        events.forEach((name) => window.removeEventListener(name, reset));
+      });
+      reset();
+    }
     this._errorText = screen.querySelector('.message');
     this._errorText.textContent = data?.message || '';
     const form = screen.querySelector('form');

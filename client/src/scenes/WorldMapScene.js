@@ -617,6 +617,14 @@ export default class WorldMapScene extends Phaser.Scene {
   _fireOn(id) {
     const story = this._story;
     const r = story.fire(id);
+    if (r.act === 'demo') {
+      story.node = id;
+      this.scene.start('GameScene', {
+        local: true, mode: 'coop', levelId: r.level, demo: true,
+        returnTo: { players: this._players, story },
+      });
+      return true;
+    }
     if (r.act === 'play') {
       story.node = id;
       this.scene.start('GameScene', {
