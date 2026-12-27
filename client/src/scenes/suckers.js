@@ -79,14 +79,19 @@ export default class Suckers {
     this.all.forEach((s) => {
       if (s.state !== 'idle' || !this._down(s)) return;
       if (!Phaser.Geom.Intersects.RectangleToRectangle(reach, this.box(s))) return;
-      s.state = 'armed';
-      s.count = ARMED;
-      s.wait = ARMED_STEP;
-      s.table = null;
-      playWorldSfx(SFX.SUCKER_CATCH, this._camera, s.base.x, s.base.y);   // sucker_base_state, the hit flag
-      playWorldSfx(SFX.SUCKER_ARMED, this._camera, s.base.x, s.base.y);
+      this.arm(s);
       if (armed) armed(s);
     });
+  }
+
+  arm(s) {
+    if (s.state !== 'idle') return;
+    s.state = 'armed';
+    s.count = ARMED;
+    s.wait = ARMED_STEP;
+    s.table = null;
+    playWorldSfx(SFX.SUCKER_CATCH, this._camera, s.base.x, s.base.y);   // sucker_base_state, the hit flag
+    playWorldSfx(SFX.SUCKER_ARMED, this._camera, s.base.x, s.base.y);
   }
 
   /**

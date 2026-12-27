@@ -89,6 +89,24 @@ class GameRoom {
 
     // Initialise object map: objectId → { hp }
     this.objects.clear();
+    this.rubble = new Set();
+    this.fuses = new Set();
+    this.carriers = new Map();
+    this.devices = {
+      cannon: levelData.cannons?.length || 0,
+      sucker: levelData.suckers?.length || 0,
+      seesaw: levelData.seesaws?.length || 0,
+      teleporter: levelData.tellies?.length || 0,
+    };
+    this.carryable = new Set();
+    for (const [kind, items] of Object.entries({
+      lead: levelData.weights, ball: levelData.balls, sucker: levelData.suckers, dynamite: levelData.dynamite,
+    })) {
+      (items || []).forEach((item, index) => {
+        if (kind !== 'dynamite' || item.lit_by === 'hammer') this.carryable.add(`${kind}:${index}`);
+      });
+    }
+    this.dynamiteCount = levelData.dynamite?.length || 0;
     const destructibles = levelData.destructibles || [];
     for (const obj of destructibles) {
       // Blocks the original marks unbreakable are scenery and structure;
@@ -139,6 +157,9 @@ class GameRoom {
     if (!this.players.has(socketId)) return false;
     if (this.active && !this.active.has(socketId)) return false;
 
+    this.carriers.forEach((owner, id) => {
+      if (owner === socketId) this.carriers.delete(id);
+    });
     this.rung.push(socketId);
     const event = { playerId: socketId, place: this.rung.length };
     if (Number.isFinite(position?.x) && Number.isFinite(position?.y)) {
@@ -256,8 +277,8 @@ class GameRoom {
    * @param {string} socketId
    * @param {string} objectId
    */
-  handleObjectHit(socketId, objectId, force = 1) {
-    if (this.state !== 'playing') return;
+  handleObjectHit(socketId, objectId, force = 1, mask) {
+    if (!this._canInteract(socketId) || !Number.isFinite(force) || force <= 0) return;
 
     const obj = this.objects.get(objectId);
     if (!obj) return;
@@ -272,8 +293,56 @@ class GameRoom {
 
     if (obj.hp <= 0) {
       this.objects.delete(objectId);
-      this._emit(EVENTS.OBJECT_DESTROYED, { objectId });
+      this.rubble.add(objectId);
+      const event = { objectId };
+      if (Number.isInteger(mask) && mask >= 0 && mask <= 0x7ffff) event.mask = mask;
+      this._emit(EVENTS.OBJECT_DESTROYED, event);
+    } else {
+      this._emit(EVENTS.OBJECT_DAMAGED, { objectId, hp: obj.hp });
     }
+  }
+
+  _canInteract(socketId) {
+    return this.state === 'playing' && this.players.has(socketId)
+      && (!this.active || this.active.has(socketId)) && !this.rung.includes(socketId);
+  }
+
+  lightDynamite(socketId, index) {
+    if (!this._canInteract(socketId) || !Number.isInteger(index)
+        || index < 0 || index >= this.dynamiteCount || this.fuses.has(index)) return;
+    this.fuses.add(index);
+    this._emit(EVENTS.DYNAMITE_LIT, { index, playerId: socketId });
+  }
+
+  clearRubble(socketId, objectId) {
+    if (!this._canInteract(socketId) || !this.rubble.delete(objectId)) return;
+    this._emit(EVENTS.RUBBLE_CLEARED, { objectId, playerId: socketId });
+  }
+
+  device(playerId, { kind, index, action, x, y, speed, end }) {
+    if (!this._canInteract(playerId) || !Number.isInteger(index)
+        || index < 0 || !(index < this.devices[kind])) return;
+    if (kind === 'cannon' && action === 'push') {
+      if (![x, y, speed].every(Number.isFinite) || Math.abs(speed) > 24) return;
+    } else if (kind === 'seesaw' && action === 'tip') {
+      if (![0, 1].includes(end) || !Number.isFinite(speed) || speed < 0 || speed > 24) return;
+    } else if (kind === 'teleporter' && action === 'send') {
+      // The receiving client observes the passenger through player updates.
+    } else if (!['cannon', 'sucker'].includes(kind) || action !== 'hit') return;
+    this._emit(EVENTS.DEVICE, { playerId, kind, index, action, x, y, speed, end });
+  }
+
+  carry(playerId, { id, action, x, y, vx = 0, vy = 0 }) {
+    if (!this._canInteract(playerId) || !this.carryable.has(id)) return;
+    if (![x, y, vx, vy].every(Number.isFinite)) return;
+    const owner = this.carriers.get(id);
+    if (action === 'pick') {
+      if (owner || [...this.carriers.values()].includes(playerId)) return;
+      this.carriers.set(id, playerId);
+    } else if (action === 'release' && owner === playerId) {
+      this.carriers.delete(id);
+    } else return;
+    this._emit(EVENTS.CARRY, { playerId, id, action, x, y, vx, vy });
   }
 
   /**
@@ -290,6 +359,9 @@ class GameRoom {
    */
   removePlayer(socketId) {
     this.players.delete(socketId);
+    this.carriers?.forEach((owner, id) => {
+      if (owner === socketId) this.carriers.delete(id);
+    });
   }
 }
 
