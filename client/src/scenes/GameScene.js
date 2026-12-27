@@ -530,7 +530,7 @@ export default class GameScene extends Phaser.Scene {
         player, pad, data: pd, spawn, rang: false, movedVx: 0,
       };
       player.on('hammer_impact', (blow) => this._checkHammerDestructibles(blow, player));
-      player.on('stomp', ({ box }) => this._groundPound(box, player));
+      player.on('stomp', ({ box, speed }) => this._groundPound(box, player, speed));
       return j;
     });
     /** The Jack this browser sends to the server, when there is one. */
@@ -1598,7 +1598,8 @@ export default class GameScene extends Phaser.Scene {
    * @param {Phaser.Geom.Rectangle} box
    * @param {Player} pl
    */
-  _groundPound(box, pl) {
+  _groundPound(box, pl, speed) {
+    if (this._seesaws) this._seesaws.stomp(pl.x, pl.body.bottom, speed, this._seesawHooks);
     this.cameras.main.shake((10 * 1000) / 60, 0.006);
     this._ringBell(box, pl);
     if (this._gits) this._gits.hit(box, ['timmy']);
@@ -2119,6 +2120,9 @@ export default class GameScene extends Phaser.Scene {
       // Whoever rings is out of the level (Jack and hammer flagged done,
       // VA 0x34114); the level ends when everyone has rung.
       this._leaveLevel(j, this._online() && this._mode === 'coop');
+      if (last && !this._online() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        pl.victoryFlip();
+      }
 
       const sm = SocketManager.getInstance();
       if (this._online()) {

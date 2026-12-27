@@ -116,6 +116,12 @@ export default class Seesaws {
     return true;
   }
 
+  /** jack_ground_pound 0x2b3ac: the feet have reached the lower box. */
+  stomp(x, y, speed, hooks) {
+    const hit = this._find(x, y, STAND_DY);
+    if (hit) this._tip(hit.s, hit.end, speed, hooks);
+  }
+
   /** The overhead blow, on whichever end it reaches. */
   hit(reach, hooks) {
     this.all.forEach((s) => {
