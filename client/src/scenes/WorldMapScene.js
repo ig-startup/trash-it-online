@@ -16,6 +16,7 @@ import { WIDTH, HEIGHT, DENSITY, layoutCamera } from '../display';
  */
 import Phaser from 'phaser';
 import Story from '../story/Story';
+import { playFilm } from '../ui/films';
 import MapDialog from './mapDialog';
 import { loadKeySets, LocalKeys, SOLO_EXTRA } from '../input/keySets';
 import { playFrontSfx } from '../audio/sfx';
@@ -144,15 +145,17 @@ export default class WorldMapScene extends Phaser.Scene {
     }
     const story = this._story;
     let note = '';
+    let film;
     // A quit with no lives left is a level lost (0x11 → 3, F.EXE 0x20e1d).
     if (this._result === 'quit' && story.lives === 0) this._result = 'lost';
     if (this._result === 'won' || this._result === 'lost') story.played(this._tally);
     if (this._result === 'won') {
       story.won(story.node, this._tally);
+      film = story.rewardFor(story.node);
       // a world's exit won: straight on to the next world (state 5)
       if (story.isExit(story.node)) {
         if (!story.nextWorld()) {
-          this._bigText('ИГРА ПРОЙДЕНА!');
+          playFilm(this, film, () => this._bigText('ИГРА ПРОЙДЕНА!'));
           return;
         }
         this._arrived = true;
@@ -160,7 +163,7 @@ export default class WorldMapScene extends Phaser.Scene {
     } else if (this._result === 'lost') {
       const r = story.lost(story.node);
       if (r === 'over') {
-        this._bigText('ИГРА ОКОНЧЕНА');
+        playFilm(this, 'gameover', () => this._bigText('ИГРА ОКОНЧЕНА!'));
         return;
       }
       if (r === 'ask') {
@@ -175,7 +178,11 @@ export default class WorldMapScene extends Phaser.Scene {
     }
     const map = story.map;
     const bgKey = `worldmap_${map.screen}`;
-    const start = () => this._build(maps, bgKey, note);
+    const start = () => {
+      const build = () => this._build(maps, bgKey, note);
+      if (film) playFilm(this, film, build);
+      else build();
+    };
     const need = [];
     if (!this.textures.exists(bgKey)) need.push(() => this.load.image(bgKey, map.background));
     if (!this.textures.exists('lsjack')) need.push(() => this.load.image('lsjack', maps.jack.image));
@@ -632,13 +639,15 @@ export default class WorldMapScene extends Phaser.Scene {
       return false;
     }
     if (r.act === 'next') {
-      if (!story.nextWorld()) {
-        this._say('ИГРА ПРОЙДЕНА!', 0);
-        this.time.delayedCall(4000, () => this.scene.start('MenuScene'));
-        this._ready = false;
-        return true;
-      }
-      this.scene.start('WorldMapScene', { players: this._players, story, arrived: true });
+      this._ready = false;
+      playFilm(this, story.rewardFor(id), () => {
+        if (!story.nextWorld()) {
+          this._say('ИГРА ПРОЙДЕНА!', 0);
+          this.time.delayedCall(4000, () => this.scene.start('MenuScene'));
+          return;
+        }
+        this.scene.start('WorldMapScene', { players: this._players, story, arrived: true });
+      });
       return true;
     } else if (r.act === 'refuse') {
       this._say(r.why);

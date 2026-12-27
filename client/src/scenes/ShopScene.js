@@ -18,6 +18,8 @@
 import Phaser from 'phaser';
 import { loadKeySets, LocalKeys, SOLO_EXTRA } from '../input/keySets';
 import { writeYel } from './yelFont';
+import { playFilm } from '../ui/films';
+import { hammerAt } from '../entities/hammers';
 import { playFrontSfx, stopSfx } from '../audio/sfx';
 
 const PIC_W = 320;
@@ -289,10 +291,14 @@ export default class ShopScene extends Phaser.Scene {
       this._texts.push(this._pointer);
       this._state = CONFIRM;
     } else if (this._button === FILM) {
-      // state 7 plays the hammer's film, D\SMK\<sla, slb ...>.SMK: not on
-      // the clone's disc
-      playFrontSfx(0x0c);   // 0x1bdcb
-      this._msg.setText('ФИЛЬМЫ МОЛОТКОВ В КЛОНЕ НЕ ПОКАЗЫВАЮТСЯ');
+      playFrontSfx(0x0c);
+      this._ready = false;
+      stopSfx(this._hum, 0x31);
+      playFilm(this, hammerAt(item.hammer).sprite, (played) => {
+        if (!played) this._msg.setText('РОЛИК НЕДОСТУПЕН');
+        this._hum = playFrontSfx(0x31);
+        this._ready = true;
+      });
     } else {
       playFrontSfx(0x08);   // 0x1bdf6
       this._wait = BACK_TICKS;
