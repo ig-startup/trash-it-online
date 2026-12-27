@@ -103,3 +103,32 @@
   .room-screen footer { flex-wrap: wrap; }
   .room-screen footer button { flex-basis: 110px; }
 }
+
+.story-slots {
+  margin: auto;
+  padding: 24px;
+  width: min(440px, 95vw);
+  background: #201d1b;
+  color: #fff6de;
+  border: 1px solid #695846;
+  border-radius: 6px;
+  font: 16px Arial, sans-serif;
+}
+.story-slots::backdrop { background: #100e12c9; }
+.story-slots h2 { color: #ffbf32; font-size: 21px; margin-bottom: 16px; }
+.story-slots button {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  background: #403832;
+  color: inherit;
+  font: inherit;
+  border: 1px solid #695846;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.story-slots button:disabled { opacity: .48; cursor: default; }
+.story-slots button:enabled:hover, .story-slots button:focus-visible { border-color: #ffbf32; }
+.story-slots .cancel { background: #171412; }
+.story-slots p { color: #ffb095; margin-top: 12px; }
