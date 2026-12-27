@@ -588,6 +588,7 @@ export default class GameScene extends Phaser.Scene {
     // ── Seesaws and the 20-ton weights ────────────────────────────────────
     // .OB classes 0 and 1, in 43 and 42 levels. See seesaws.js.
     this._seesawHooks = {
+      tipped: (index, end, speed) => this._sendDevice('seesaw', index, 'tip', { end, speed }),
       launchJack: (pl, x, y, vy) => {
         pl.thrownUp(x, y, vy);
         this._camTrack(pl, CAM_TICKS.launched, { moving: () => !pl.body.blocked.down || pl.body.velocity.y < 0 });
@@ -1157,7 +1158,9 @@ export default class GameScene extends Phaser.Scene {
     const stillIn = this._liveJacks();
     if (this._tellies) {
       stillIn.forEach(({ player }) => {
-        if (player.state !== 'caught' && player.state !== 'driving') this._tellies.meet(player);
+        if (player.state === 'caught' || player.state === 'driving') return;
+        const passenger = this._tellies.meet(player);
+        if (passenger) this._sendDevice('teleporter', this._tellies.all.indexOf(passenger.from), 'send');
       });
       this._tellies.update(delta,
         (pl, x, y, sx, sy) => pl.holdAt(x, y, sx, sy),
@@ -1586,10 +1589,12 @@ export default class GameScene extends Phaser.Scene {
     if (!overhead) return;
     this._ringBell(reach, pl);
     if (this._buttons) this._setOptions(this._buttons.hit(reach));
-    if (this._cannons) this._cannons.hit(reach);
+    if (this._cannons) this._cannons.hit(reach, (i) => this._sendDevice('cannon', i, 'hit'));
     if (this._suckers) {
-      this._suckers.hit(reach, (s) => this._camTrack(s.base, CAM_TICKS.sucker,
-        { moving: () => s.handle.flying || s.handle.carried }));
+      this._suckers.hit(reach, (s) => {
+        this._sendDevice('sucker', this._suckers.all.indexOf(s), 'hit');
+        this._camTrack(s.base, CAM_TICKS.sucker, { moving: () => s.handle.flying || s.handle.carried });
+      });
     }
     if (this._ufos) this._ufos.hit(reach);
     if (this._seesaws) this._seesaws.hit(reach, this._seesawHooks);
@@ -1617,8 +1622,10 @@ export default class GameScene extends Phaser.Scene {
     this._ringBell(box, pl);
     if (this._gits) this._gits.hit(box, ['timmy']);
     if (this._suckers) {
-      this._suckers.hit(box, (s) => this._camTrack(s.base, CAM_TICKS.sucker,
-        { moving: () => s.handle.flying || s.handle.carried }));
+      this._suckers.hit(box, (s) => {
+        this._sendDevice('sucker', this._suckers.all.indexOf(s), 'hit');
+        this._camTrack(s.base, CAM_TICKS.sucker, { moving: () => s.handle.flying || s.handle.carried });
+      });
     }
   }
 
@@ -1643,6 +1650,12 @@ export default class GameScene extends Phaser.Scene {
       }
       return j.movedVx / 60;
     });
+    if (this._online() && this.time.now >= (this._nextCannonUpdate || 0)) {
+      this._nextCannonUpdate = this.time.now + 50;
+      this._cannons.all.forEach((c, index) => {
+        if (c.heldBy) this._sendDevice('cannon', index, 'push', { x: c.x, y: c.y, speed: c.vx });
+      });
+    }
   }
 
   /**
@@ -1689,6 +1702,25 @@ export default class GameScene extends Phaser.Scene {
   _stopMotors() {
     this._motors.forEach((motor) => motor.stop());
     this._motors.clear();
+  }
+
+  _sendDevice(kind, index, action, data = {}) {
+    if (!this._online()) return;
+    SocketManager.getInstance().emit(EVENTS.DEVICE, { levelId: this._levelId, kind, index, action, ...data });
+  }
+
+  _remoteDevice({ playerId, kind, index, action, x, y, speed, end }) {
+    if (playerId === this._myPlayerId) return;
+    if (kind === 'teleporter') this._tellies?.observe(index);
+    if (kind === 'sucker') this._suckers?.arm(this._suckers.all[index]);
+    if (kind === 'seesaw' && this._seesaws) {
+      this._seesaws._tip(this._seesaws.all[index], end, speed, this._seesawHooks, true);
+    }
+    if (kind === 'cannon' && this._cannons) {
+      const c = this._cannons.all[index];
+      if (action === 'hit') this._cannons.turn(c);
+      else Object.assign(c, { x, y, vx: speed, heldBy: null });
+    }
   }
 
   _sendCarry(handle, action, x, y, vx = 0, vy = 0) {
@@ -2341,6 +2373,7 @@ export default class GameScene extends Phaser.Scene {
       this._player.visibleState,
       this._player.facingLeft ? 'left' : 'right',
       this._player.carried?.id ? this._player.carryPoint : null,
+      this._player.state === 'caught' ? [this._player._squashX, this._player._squashY] : null,
     );
   }
 
@@ -2529,11 +2562,12 @@ export default class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       active = false;
       [EVENTS.PLAYER_UPDATE, EVENTS.PLAYER_JOINED, EVENTS.PLAYER_LEFT,
-        EVENTS.CARRY, EVENTS.OBJECT_DAMAGED, EVENTS.DYNAMITE_LIT, EVENTS.RUBBLE_CLEARED,
+        EVENTS.DEVICE, EVENTS.CARRY, EVENTS.OBJECT_DAMAGED, EVENTS.DYNAMITE_LIT, EVENTS.RUBBLE_CLEARED,
         EVENTS.OBJECT_DESTROYED, EVENTS.GAME_STARTED, EVENTS.LEVEL_COMPLETE, EVENTS.PLAYER_RANG,
         EVENTS.LEVEL_FAILED, EVENTS.TIMER_TICK, EVENTS.BATTLE_OVER].forEach((e) => sm.off(e));
     });
 
+    sm.on(EVENTS.DEVICE, (event) => this._remoteDevice(event));
     sm.on(EVENTS.CARRY, (event) => this._remoteCarry(event));
 
     // Another player moved
@@ -2549,7 +2583,7 @@ export default class GameScene extends Phaser.Scene {
         rp = new RemotePlayer(this, x, y, color, playerId, player?.name || playerId);
         this.remotePlayers.set(playerId, rp);
       }
-      if (!rp.rang) rp.applyUpdate({ x, y, state, dir });
+      if (!rp.rang) rp.applyUpdate({ x, y, state, dir, squash: data.squash });
       if (data.carry) {
         const handle = this._loose.handles().find((h) => h.owner === playerId);
         if (handle) handle.sprite.setPosition(data.carry.x, data.carry.y);

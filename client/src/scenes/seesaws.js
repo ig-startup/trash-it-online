@@ -74,7 +74,7 @@ export default class Seesaws {
    * end only; the rider of the other end — if any — is launched. False
    * when it stays put.
    */
-  _tip(s, end, v, hooks) {
+  _tip(s, end, v, hooks, remote = false) {
     if (end === s.down) return false;
     const other = s.down;
     const rider = s.riders[other];
@@ -94,6 +94,7 @@ export default class Seesaws {
       }
     }
     s.down = end;
+    if (!remote) hooks.tipped?.(this.all.indexOf(s), end, v);
     applyPropFrame(s.sprite, s.anim[end === 0 ? 0 : 1]);
     playWorldSfx(SFX.SEESAW_TIP, this._camera, s.x, s.y);         // seesaw_tip
     return true;

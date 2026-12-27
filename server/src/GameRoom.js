@@ -92,6 +92,12 @@ class GameRoom {
     this.rubble = new Set();
     this.fuses = new Set();
     this.carriers = new Map();
+    this.devices = {
+      cannon: levelData.cannons?.length || 0,
+      sucker: levelData.suckers?.length || 0,
+      seesaw: levelData.seesaws?.length || 0,
+      teleporter: levelData.tellies?.length || 0,
+    };
     this.carryable = new Set();
     for (const [kind, items] of Object.entries({
       lead: levelData.weights, ball: levelData.balls, sucker: levelData.suckers, dynamite: levelData.dynamite,
@@ -311,6 +317,19 @@ class GameRoom {
   clearRubble(socketId, objectId) {
     if (!this._canInteract(socketId) || !this.rubble.delete(objectId)) return;
     this._emit(EVENTS.RUBBLE_CLEARED, { objectId, playerId: socketId });
+  }
+
+  device(playerId, { kind, index, action, x, y, speed, end }) {
+    if (!this._canInteract(playerId) || !Number.isInteger(index)
+        || index < 0 || !(index < this.devices[kind])) return;
+    if (kind === 'cannon' && action === 'push') {
+      if (![x, y, speed].every(Number.isFinite) || Math.abs(speed) > 24) return;
+    } else if (kind === 'seesaw' && action === 'tip') {
+      if (![0, 1].includes(end) || !Number.isFinite(speed) || speed < 0 || speed > 24) return;
+    } else if (kind === 'teleporter' && action === 'send') {
+      // The receiving client observes the passenger through player updates.
+    } else if (!['cannon', 'sucker'].includes(kind) || action !== 'hit') return;
+    this._emit(EVENTS.DEVICE, { playerId, kind, index, action, x, y, speed, end });
   }
 
   carry(playerId, { id, action, x, y, vx = 0, vy = 0 }) {

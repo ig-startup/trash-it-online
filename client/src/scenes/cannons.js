@@ -147,15 +147,20 @@ export default class Cannons {
   }
 
   /** The overhead blow: bounce up and turn round, on wheels and on the ground. */
-  hit(reach) {
-    this.all.forEach((c) => {
+  hit(reach, onHit) {
+    this.all.forEach((c, index) => {
       if (!c.wheels || !c.grounded) return;
       if (!Phaser.Geom.Intersects.RectangleToRectangle(reach, this.box(c))) return;
-      c.vy = HOP;
-      c.left = !c.left;
-      c.grounded = false;
-      c.heldBy = null;
+      this.turn(c);
+      onHit?.(index);
     });
+  }
+
+  turn(c) {
+    c.vy = HOP;
+    c.left = !c.left;
+    c.grounded = false;
+    c.heldBy = null;
   }
 
   /**

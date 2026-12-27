@@ -104,6 +104,8 @@ export default class RemotePlayer extends Phaser.GameObjects.Image {
       this._show('run', 4);
     } else if (['carryIdle', 'carryWalk', 'throwAim', 'throwRelease', 'pickUp', 'pound'].includes(this._remoteState)) {
       this._show(this._remoteState, Math.floor(now / RUN_FRAME_MS));
+    } else if (this._remoteState === 'caught') {
+      this._show('idle');
     } else if (this._remoteState === 'carryFall') {
       this._show('carryIdle');
     } else if (this._remoteState === 'flip') {
@@ -141,14 +143,21 @@ export default class RemotePlayer extends Phaser.GameObjects.Image {
 
   _show(pose, frame = 0) {
     const keys = this._frames[pose];
-    if (keys && keys.length) applyJackFrame(this, keys[frame % keys.length]);
+    if (keys && keys.length) {
+      applyJackFrame(this, keys[frame % keys.length], true);
+      if (this.squash) {
+        this.setScale(this.scaleX * this.squash[0], this.scaleY * this.squash[1]);
+      }
+    }
   }
 
   /**
    * Apply a position/state update received from the server.
    * @param {{ x: number, y: number, state: string, dir: string }} update
    */
-  applyUpdate({ x, y, state, dir }) {
+  applyUpdate({ x, y, state, dir, squash }) {
+    if (this._remoteState === 'caught' || state === 'caught') this.setPosition(x, y);
+    this.squash = squash;
     if (x !== undefined) this.targetX = x;
     if (y !== undefined) this.targetY = y;
     if (dir !== undefined) this.dir = dir;

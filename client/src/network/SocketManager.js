@@ -4,7 +4,7 @@ import { EVENTS } from '../../../shared/constants.mjs';
 const THROTTLE_MS = 50; // max 20 updates/s
 
 /** Events that fire many times a second and must never be logged. */
-const CHATTY_EVENTS = new Set([EVENTS.PLAYER_UPDATE]);
+const CHATTY_EVENTS = new Set([EVENTS.PLAYER_UPDATE, EVENTS.DEVICE]);
 
 /**
  * Singleton wrapper around socket.io-client.
@@ -106,11 +106,11 @@ class SocketManager {
    * @param {string} state  'idle'|'run'|'jump'|'crouch'|'hammer'
    * @param {string} dir    'left'|'right'
    */
-  sendPlayerUpdate(x, y, state, dir, carry) {
+  sendPlayerUpdate(x, y, state, dir, carry, squash) {
     const now = Date.now();
     if (now - this._lastSendTime < THROTTLE_MS) return;
     this._lastSendTime = now;
-    this.emit(EVENTS.PLAYER_UPDATE, { x, y, state, dir, carry });
+    this.emit(EVENTS.PLAYER_UPDATE, { x, y, state, dir, carry, squash });
   }
 
   /**
