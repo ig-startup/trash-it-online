@@ -16,6 +16,8 @@ import { WIDTH, HEIGHT, DENSITY, layoutCamera } from '../display';
  */
 import Phaser from 'phaser';
 import Story from '../story/Story';
+import { loadStory } from '../story/saves';
+import { storySlots } from '../ui/storySlots';
 import MapDialog from './mapDialog';
 import { loadKeySets, LocalKeys, SOLO_EXTRA } from '../input/keySets';
 import { playFrontSfx } from '../audio/sfx';
@@ -121,6 +123,8 @@ export default class WorldMapScene extends Phaser.Scene {
     this._players = data.players || [];
     this._story = data.story || null;
     this._password = data.password || null;
+    this._save = data.save;
+    this._offerSave = data.offerSave;
     this._result = data.result || null;
     /** What the level left in the record: score, timmies, lives. */
     this._tally = data.tally || {};
@@ -135,6 +139,13 @@ export default class WorldMapScene extends Phaser.Scene {
 
   create() {
     const maps = this.cache.json.get('worldmaps');
+    if (this._save) {
+      this._story = loadStory(maps, this._save);
+      if (!this._story) {
+        this._bigText('ПОВРЕЖДЁННОЕ СОХРАНЕНИЕ');
+        return;
+      }
+    }
     if (!this._story) {
       this._story = this._password ? Story.fromPassword(maps, this._password) : new Story(maps);
       if (!this._story) {
@@ -152,10 +163,11 @@ export default class WorldMapScene extends Phaser.Scene {
       // a world's exit won: straight on to the next world (state 5)
       if (story.isExit(story.node)) {
         if (!story.nextWorld()) {
-          this._bigText('ИГРА ПРОЙДЕНА!');
+          storySlots(this, story, () => this._bigText('ИГРА ПРОЙДЕНА!'));
           return;
         }
         this._arrived = true;
+        this._offerSave = true;
       }
     } else if (this._result === 'lost') {
       const r = story.lost(story.node);
@@ -175,7 +187,11 @@ export default class WorldMapScene extends Phaser.Scene {
     }
     const map = story.map;
     const bgKey = `worldmap_${map.screen}`;
-    const start = () => this._build(maps, bgKey, note);
+    const start = () => {
+      if (this._offerSave) {
+        storySlots(this, story, (slot) => this._build(maps, bgKey, slot ? 'ИГРА СОХРАНЕНА' : note));
+      } else this._build(maps, bgKey, note);
+    };
     const need = [];
     if (!this.textures.exists(bgKey)) need.push(() => this.load.image(bgKey, map.background));
     if (!this.textures.exists('lsjack')) need.push(() => this.load.image('lsjack', maps.jack.image));
@@ -633,12 +649,14 @@ export default class WorldMapScene extends Phaser.Scene {
     }
     if (r.act === 'next') {
       if (!story.nextWorld()) {
-        this._say('ИГРА ПРОЙДЕНА!', 0);
-        this.time.delayedCall(4000, () => this.scene.start('MenuScene'));
         this._ready = false;
+        storySlots(this, story, () => {
+          this._say('ИГРА ПРОЙДЕНА!', 0);
+          this.time.delayedCall(4000, () => this.scene.start('MenuScene'));
+        });
         return true;
       }
-      this.scene.start('WorldMapScene', { players: this._players, story, arrived: true });
+      this.scene.start('WorldMapScene', { players: this._players, story, arrived: true, offerSave: true });
       return true;
     } else if (r.act === 'refuse') {
       this._say(r.why);

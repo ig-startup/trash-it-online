@@ -1,3 +1,5 @@
+import { musicSetting, setMusicSetting } from '../audio/music';
+import { storySlots } from '../ui/storySlots';
 import { roomScreen } from '../ui/roomScreen';
 import { QUALITY_LEVELS, quality, setQuality } from '../display';
 import Phaser from 'phaser';
@@ -62,6 +64,7 @@ export default class MenuScene extends Phaser.Scene {
             </div>
             <div class="options">
               <button data-option="story"></button>
+              <button data-option="story" class="load">Загрузить игру</button>
               <button data-option="battle"></button>
               <button data-option="arcade"></button>
               <button data-option="arcade"></button>
@@ -88,6 +91,14 @@ export default class MenuScene extends Phaser.Scene {
             <select name="quality">
               <option value="auto">Авто</option>
               ${QUALITY_LEVELS.map((level) => `<option value="${level}">×${level}</option>`).join('')}
+            </select>
+          </label>
+          <label class="quality">Музыка
+            <select name="music">
+              <option value="1">Выкл.</option>
+              <option value="3">Тихо</option>
+              <option value="2">Средне</option>
+              <option value="0">Громко</option>
             </select>
           </label>
           <p class="build">build ${__BUILD_STAMP__}</p>
@@ -119,7 +130,10 @@ export default class MenuScene extends Phaser.Scene {
     });
     this._countLabel = screen.querySelector('.count-label');
     this._options = screen.querySelectorAll('[data-option]');
-    const [password, battle, level, teams] = this._options;
+    const [password, load, battle, level, teams] = this._options;
+    load.onclick = () => storySlots(this, null, (save) => {
+      if (save) this._playLocal(save);
+    });
     password.onclick = () => {
       const input = window.prompt('Пароль мира (пусто — с начала)', this._password || '');
       if (input !== null) this._password = input.trim().toLowerCase();
@@ -138,6 +152,16 @@ export default class MenuScene extends Phaser.Scene {
       this._updateOptions();
     };
     this._updateOptions();
+    const music = screen.querySelector('[name=music]');
+    music.value = String(musicSetting());
+    music.onchange = () => {
+      try {
+        setMusicSetting(music.value);
+      } catch {
+        this._errorText.textContent = 'Не удалось сохранить настройку музыки';
+        music.value = String(musicSetting());
+      }
+    };
     const graphics = screen.querySelector('[name=quality]');
     graphics.value = String(quality);
     graphics.onchange = () => setQuality(this.game, graphics.value);
@@ -243,7 +267,8 @@ export default class MenuScene extends Phaser.Scene {
     });
     this._countLabel.textContent = this._selectedMode === 'arcade' ? 'Игроков в команде' : 'Игроков';
     this._options.forEach((button) => { button.hidden = button.dataset.option !== this._selectedMode; });
-    const [password, battle, level, teams] = this._options;
+    const [password, load, battle, level, teams] = this._options;
+    load.hidden = this._selectedMode !== 'story';
     password.textContent = this._password ? `Пароль: ${this._password.toUpperCase()}` : 'Начать с пароля';
     battle.textContent = `Набор ${this._battleSet + 1} из ${BATTLES.sets.length} · ${BATTLES.sets[this._battleSet].length} ур.`;
     const row = ARCADE[this._arcadeRow];
@@ -255,7 +280,7 @@ export default class MenuScene extends Phaser.Scene {
   }
 
   /** Straight into the game, everyone at this keyboard — no server. */
-  _playLocal() {
+  _playLocal(save = null) {
     const players = PLAYER_COLORS.slice(0, this._localCount).map((color, i) => ({
       id: `p${i + 1}`, name: `ИГРОК ${i + 1}`, color, pad: i,
     }));
@@ -275,7 +300,7 @@ export default class MenuScene extends Phaser.Scene {
     }
     if (this._selectedMode === 'story') {
       // the map checks the password against its own list (VA 0x15d55)
-      this.scene.start('WorldMapScene', { players, password: this._password || null, arrived: true });
+      this.scene.start('WorldMapScene', { players, save, password: this._password || null, arrived: !save });
       return;
     }
     if (this._selectedMode === 'arcade') {
