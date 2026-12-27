@@ -1902,6 +1902,7 @@ export default class GameScene extends Phaser.Scene {
     const entry = id === undefined ? null : this._destructibleMap.get(id);
     if (!entry || !entry.rect.active) return { struck: false, broke: false };
     const before = this._destroyedCount;
+    playWorldSfx(BLOW_BY_MATERIAL[entry.mat] || BLOW_BY_MATERIAL[0], this.cameras.main, x, y);
     this._applyForce(entry, force, 0,
       { tally: new Map(), visits: 0, mask }, { down: true, up: true });
     return { struck: true, broke: this._destroyedCount > before };
