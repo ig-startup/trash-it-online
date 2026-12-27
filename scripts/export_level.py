@@ -275,7 +275,11 @@ def export(name):
         with open(os.path.join(LEVELS, name + ".SDE"), "rb") as fh:
             sde = struct.unpack_from("<8i", fh.read(0x20))
         r, g, b = palette[tex[1][2][0]]
-        backdrop = {"toTop": bool(sde[3]), "fill": (r << 16) | (g << 8) | b}
+        backdrop = {
+            "distance": sde[0], "scale": sde[1], "shift": sde[2],
+            "toTop": bool(sde[3]), "scrollX": sde[4], "scrollY": sde[5],
+            "fill": (r << 16) | (g << 8) | b,
+        }
 
     # one atlas frame per (shape, size) actually used
     shapes, sizes = {}, {}
