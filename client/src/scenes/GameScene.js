@@ -169,6 +169,7 @@ export default class GameScene extends Phaser.Scene {
     }
     /** Local players in the order they rang the bell. */
     this._rung = [];
+    this._movingItems = new Set();
   }
 
   preload() {
@@ -597,7 +598,7 @@ export default class GameScene extends Phaser.Scene {
           if (h.kind === 'lead' && !hit.side && this._buttons) {
             this._setOptions(this._buttons.hit(h.sprite.getBounds()));
           }
-          if (!this._online() || this._hostId === this._myPlayerId) this._ballImpact(h, hit);
+          if (!this._online() || this._leadsItems()) this._ballImpact(h, hit);
         },
       });
     this._dynamite.forEach((d) => {
@@ -788,15 +789,8 @@ export default class GameScene extends Phaser.Scene {
         },
         groundY: bottom,
         jacks: () => this._liveJacks().map((j) => j.player),
-        ball: (x, y, vx, vy) => {
-          const key = PROP_ANIMS.ball[0];
-          const sprite = addProp(this, x, y, key).setDepth(2);
-          applyPropFrame(sprite, key);
-          const h = this._loose.add(sprite, 'ball');
-          h.big = false;
-          this._loose.throw(h, x, y, vx, vy);
-        },
-        timmy: (x, y, vx, vy) => { if (this._gits) this._gits.spawnFree(x, y, vx, vy); },
+        ball: (x, y, vx, vy) => this._spawnItem('ball', x, y, vx, vy),
+        timmy: (x, y, vx, vy) => this._spawnItem('timmy', x, y, vx, vy),
         addTime: (seconds) => {
           const sm = SocketManager.getInstance();
           if (this._online()) sm.emit(EVENTS.TIME_BONUS, { seconds });
@@ -832,7 +826,7 @@ export default class GameScene extends Phaser.Scene {
       const own = this._gits.collectedBy.get(player) || 0;
       const n = Math.min(count, own, this._gits.collected);
       for (let i = 0; i < n; i += 1) {
-        this._gits.spawnFree(player.x, player.y - 20, (Math.random() * 2 - 1) * 2, -6);
+        this._spawnItem('timmy', player.x, player.y - 20, (Math.random() * 2 - 1) * 2, -6, true);
       }
       this._gits.collected -= n;
       this._gits.collectedBy.set(player, own - n);
@@ -850,7 +844,7 @@ export default class GameScene extends Phaser.Scene {
         jacks: () => this._liveJacks().map((j) => j.player),
         timmies: () => (this._gits ? this._gits.timmies() : []),
         loose: this._loose,
-        giveTimmy: (x, y, vx, vy) => { if (this._gits) this._gits.spawnFree(x, y, vx, vy); },
+        giveTimmy: (x, y, vx, vy) => this._spawnItem('timmy', x, y, vx, vy),
         explode: (x, y) => {
           this.cameras.main.shake(300, 0.01);
           this._blast(x, y, this.time.now);
@@ -1245,6 +1239,7 @@ export default class GameScene extends Phaser.Scene {
     if (time - this._lastUpdateSent >= PLAYER_UPDATE_INTERVAL) {
       this._lastUpdateSent = time;
       this._emitPlayerUpdate();
+      this._sendItemMotion();
     }
 
     // ── Fell out of the level ─────────────────────────────────────────────────
@@ -1767,6 +1762,84 @@ export default class GameScene extends Phaser.Scene {
       const c = this._cannons.all[index];
       if (action === 'hit') this._cannons.turn(c);
       else Object.assign(c, { x, y, vx: speed, heldBy: null });
+    }
+  }
+
+  _leadsItems() {
+    const leader = this._active && !this._active.includes(this._hostId)
+      ? this._active.find((id) => this._players.some((p) => p.id === id))
+      : this._hostId;
+    return leader === this._myPlayerId;
+  }
+
+  _spawnItem(kind, x, y, vx, vy, spill = false) {
+    const item = { kind, x, y, vx, vy };
+    if (!this._online()) this._createItem(item);
+    else if (spill || this._leadsItems()) {
+      SocketManager.getInstance().emit(EVENTS.ITEM_SPAWN, { levelId: this._levelId, ...item });
+    }
+  }
+
+  _createItem({ id, kind, x, y, vx, vy }) {
+    if (kind === 'timmy') {
+      const git = this._gits?.spawnFree(x, y, vx, vy);
+      if (git && id) {
+        git.handle.id = id;
+        git.handle.git = git;
+        this._movingItems.add(id);
+      }
+      return;
+    }
+    const key = PROP_ANIMS.ball[0];
+    const sprite = addProp(this, x, y, key).setDepth(2);
+    applyPropFrame(sprite, key);
+    const handle = this._loose.add(sprite, 'ball');
+    handle.id = id;
+    handle.big = false;
+    if (id) this._movingItems.add(id);
+    this._loose.throw(handle, x, y, vx, vy);
+  }
+
+  _sendItemMotion() {
+    if (!this._online() || !this._leadsItems()) return;
+    const items = [];
+    const present = new Set();
+    for (const h of this._loose.handles()) {
+      if (!h.id) continue;
+      present.add(h.id);
+      if (h.carried || h.inside) continue;
+      const moving = h.flying || h.git;
+      if (!moving && !h.justLanded && !this._movingItems.has(h.id)) continue;
+      h.justLanded = false;
+      const { x, y } = h.sprite;
+      const { vx, vy } = h.git && !h.flying ? h.git : h;
+      items.push({ id: h.id, x, y, vx, vy, flying: h.flying });
+      if (moving) this._movingItems.add(h.id);
+      else this._movingItems.delete(h.id);
+    }
+    for (const id of this._movingItems) {
+      if (present.has(id)) continue;
+      this._movingItems.delete(id);
+      if (id.startsWith('spawn:')) items.push({ id, removed: true });
+    }
+    if (items.length) SocketManager.getInstance().emit(EVENTS.ITEM_MOVE, { levelId: this._levelId, items });
+  }
+
+  _applyItemMotion({ playerId, items }) {
+    if (playerId === this._myPlayerId) return;
+    const handles = new Map(this._loose.handles().map((h) => [h.id, h]));
+    for (const { id, x, y, vx, vy, flying, removed } of items) {
+      const h = handles.get(id);
+      if (!h?.sprite.active || h.carried || h.inside) continue;
+      if (removed) {
+        h.sprite.destroy();
+        continue;
+      }
+      h.sprite.setPosition(x, y);
+      h.flying = flying;
+      h.justLanded = false;
+      if (h.git && !flying) Object.assign(h.git, { x, y, vx, vy });
+      else Object.assign(h, { vx, vy });
     }
   }
 
@@ -2622,12 +2695,14 @@ export default class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       active = false;
       [EVENTS.PLAYER_UPDATE, EVENTS.PLAYER_JOINED, EVENTS.PLAYER_LEFT,
-        EVENTS.DEVICE, EVENTS.CARRY, EVENTS.OBJECT_DAMAGED, EVENTS.DYNAMITE_LIT, EVENTS.RUBBLE_CLEARED,
+        EVENTS.ITEM_SPAWN, EVENTS.ITEM_MOVE, EVENTS.DEVICE, EVENTS.CARRY, EVENTS.OBJECT_DAMAGED, EVENTS.DYNAMITE_LIT, EVENTS.RUBBLE_CLEARED,
         EVENTS.OBJECT_DESTROYED, EVENTS.GAME_STARTED, EVENTS.LEVEL_COMPLETE, EVENTS.PLAYER_RANG,
         EVENTS.LEVEL_FAILED, EVENTS.TIMER_TICK, EVENTS.BATTLE_OVER, EVENTS.ARCADE_OVER].forEach((e) => sm.off(e));
     });
 
     sm.on(EVENTS.DEVICE, (event) => this._remoteDevice(event));
+    sm.on(EVENTS.ITEM_SPAWN, (item) => this._createItem(item));
+    sm.on(EVENTS.ITEM_MOVE, (event) => this._applyItemMotion(event));
     sm.on(EVENTS.CARRY, (event) => this._remoteCarry(event));
 
     // Another player moved

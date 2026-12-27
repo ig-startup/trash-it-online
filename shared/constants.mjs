@@ -14,6 +14,8 @@ export const EVENTS = {
   LIGHT_DYNAMITE: 'light_dynamite',
   CLEAR_RUBBLE: 'clear_rubble',
   CARRY: 'carry',
+  ITEM_SPAWN: 'item_spawn',
+  ITEM_MOVE: 'item_move',
   DEVICE: 'device',
   TIME_BONUS: 'time_bonus',      // a clock taken: seconds onto the level's timer
 

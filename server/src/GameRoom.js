@@ -93,6 +93,7 @@ class GameRoom {
     this.rubble = new Set();
     this.fuses = new Set();
     this.carriers = new Map();
+    this.nextItemId = 0;
     this.devices = {
       cannon: levelData.cannons?.length || 0,
       sucker: levelData.suckers?.length || 0,
@@ -373,6 +374,36 @@ class GameRoom {
       // The receiving client observes the passenger through player updates.
     } else if (!['cannon', 'sucker'].includes(kind) || action !== 'hit') return;
     this._emit(EVENTS.DEVICE, { playerId, kind, index, action, x, y, speed, end });
+  }
+
+  _itemLeader() {
+    if (!this.active || this.active.has(this.hostId)) return this.hostId;
+    return [...this.active].find((id) => this.players.has(id));
+  }
+
+  spawnItem(playerId, { kind, x, y, vx, vy }) {
+    if (!this._canInteract(playerId) || !['ball', 'timmy'].includes(kind)) return;
+    if (kind === 'ball' && playerId !== this._itemLeader()) return;
+    if (![x, y, vx, vy].every(Number.isFinite)) return;
+    const id = 'spawn:' + this.nextItemId++;
+    this.carryable.add(id);
+    this._emit(EVENTS.ITEM_SPAWN, { id, kind, x, y, vx, vy });
+  }
+
+  moveItems(playerId, items) {
+    if (this.state !== 'playing' || playerId !== this._itemLeader() || !Array.isArray(items)) return;
+    const updates = [];
+    for (const item of items.slice(0, 256)) {
+      if (!this.carryable.has(item?.id) || this.carriers.has(item.id)) continue;
+      const { id, x, y, vx, vy, flying, removed } = item;
+      if (removed === true && id.startsWith('spawn:')) {
+        this.carryable.delete(id);
+        updates.push({ id, removed });
+      } else if ([x, y, vx, vy].every(Number.isFinite) && typeof flying === 'boolean') {
+        updates.push({ id, x, y, vx, vy, flying });
+      }
+    }
+    if (updates.length) this._emit(EVENTS.ITEM_MOVE, { playerId, items: updates });
   }
 
   carry(playerId, { id, action, x, y, vx = 0, vy = 0 }) {

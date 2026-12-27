@@ -150,6 +150,28 @@ describe('GameRoom', () => {
   // -----------------------------------------------------------------------
   // Test 7: object_hit decreases hp; at hp=0 emits object_destroyed
   // -----------------------------------------------------------------------
+  test('shares spawned items and accepts movement only from the active leader', () => {
+    room.addPlayer({ id: 'host-1' });
+    room.startGame(LEVEL_DATA, ['player-1']);
+    const ball = { kind: 'ball', x: 10, y: 20, vx: 3, vy: -4 };
+    room.spawnItem('host-1', ball);
+    room.spawnItem('player-1', ball);
+    room.spawnItem('player-1', { ...ball, kind: 'timmy' });
+    const spawns = io._emitted.filter((e) => e.event === EVENTS.ITEM_SPAWN);
+    expect(spawns).toHaveLength(2);
+    const move = { ...ball, id: 'spawn:0', flying: true };
+    room.moveItems('host-1', [move]);
+    room.moveItems('player-1', [move, { ...move, id: 'unknown' }, { ...move, x: NaN }]);
+    room.carry('player-1', { ...move, action: 'pick' });
+    room.moveItems('player-1', [move]);
+    room.carry('player-1', { ...move, action: 'release' });
+    room.moveItems('player-1', [{ ...move, flying: false }]);
+    room.moveItems('player-1', [{ id: move.id, removed: true }]);
+    room.moveItems('player-1', [move]);
+    expect(io._emitted.filter((e) => e.event === EVENTS.ITEM_MOVE)).toHaveLength(3);
+    expect(room.carryable.has(move.id)).toBe(false);
+  });
+
   test('only the carrier can release a placed item', () => {
     room.addPlayer({ id: 'player-2' });
     room.startGame({ ...LEVEL_DATA, weights: [{}] });

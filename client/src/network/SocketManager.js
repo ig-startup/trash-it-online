@@ -4,7 +4,7 @@ import { EVENTS } from '../../../shared/constants.mjs';
 const THROTTLE_MS = 50; // max 20 updates/s
 
 /** Events that fire many times a second and must never be logged. */
-const CHATTY_EVENTS = new Set([EVENTS.PLAYER_UPDATE, EVENTS.DEVICE]);
+const CHATTY_EVENTS = new Set([EVENTS.PLAYER_UPDATE, EVENTS.DEVICE, EVENTS.ITEM_MOVE]);
 
 /**
  * Singleton wrapper around socket.io-client.

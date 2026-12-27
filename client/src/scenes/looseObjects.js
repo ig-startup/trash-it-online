@@ -191,6 +191,7 @@ export default class LooseObjects {
           h.vy = 0;
           h.vx = 0;
           h.flying = false;
+          h.justLanded = true;
         } else {
           h.vy = -h.vy / 4;
         }

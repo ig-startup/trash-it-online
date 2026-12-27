@@ -304,6 +304,16 @@ io.on('connection', (socket) => {
     if (room && data?.levelId === room.levelId) room.device(socket.id, data);
   });
 
+  socket.on(EVENTS.ITEM_SPAWN, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.spawnItem(socket.id, data);
+  });
+
+  socket.on(EVENTS.ITEM_MOVE, (data) => {
+    const room = rooms.getPlayerRoom(socket.id);
+    if (room && data?.levelId === room.levelId) room.moveItems(socket.id, data.items);
+  });
+
   socket.on(EVENTS.CARRY, (data) => {
     const room = rooms.getPlayerRoom(socket.id);
     if (room && data?.levelId === room.levelId) room.carry(socket.id, data);
