@@ -18,7 +18,7 @@
 import Phaser from 'phaser';
 import { loadKeySets, LocalKeys, SOLO_EXTRA } from '../input/keySets';
 import { writeYel } from './yelFont';
-import { playFrontSfx, stopSfx } from '../audio/sfx';
+import { playFrontSfx, startLoop } from '../audio/sfx';
 
 const PIC_W = 320;
 const PIC_H = 200;
@@ -100,8 +100,8 @@ export default class ShopScene extends Phaser.Scene {
   _build() {
     const shop = this._shop;
     // shop_init (0x1b8ed): the shop's own loop, for as long as it is open
-    this._hum = playFrontSfx(0x31);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => stopSfx(this._hum, 0x31));
+    this._hum = startLoop(0x31, 'front');
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this._hum?.stop());
     const story = this._story;
     Object.entries(shop.sheets).forEach(([name, sheet]) => {
       const tex = this.textures.get(key(name));
@@ -184,6 +184,7 @@ export default class ShopScene extends Phaser.Scene {
   }
 
   update(_t, delta) {
+    if (!this._hum?.active()) this._hum = startLoop(0x31, 'front');
     if (!this._ready) return;
     this._acc = Math.min(this._acc + delta, TICK_MS * 10);
     while (this._acc >= TICK_MS && this._ready) {

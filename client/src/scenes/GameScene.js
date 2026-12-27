@@ -29,7 +29,7 @@ import Popups from './popups';
 import Bell from './bell';
 import Buttons from './buttons';
 import Rocket from './rocket';
-import { playSfx, playWorldSfx, startMotor, stopAllSfx, SFX, BLOW_BY_MATERIAL, LAND_BY_MATERIAL } from '../audio/sfx';
+import { playSfx, playWorldSfx, updateWorldLoop, stopAllSfx, SFX, BLOW_BY_MATERIAL, LAND_BY_MATERIAL } from '../audio/sfx';
 import BonusRound, { preloadBonusRound } from './bonusRound';
 import TimmyBins from './timmyBins';
 import Flags from './flags';
@@ -1654,20 +1654,17 @@ export default class GameScene extends Phaser.Scene {
       };
     });
     const driven = this._over ? [] : this._rocket.forklifts.filter((f) => live.some((j) => j.player === f.driver));
+    // docs/re/objects/forklift.md — ob_class_23_forklift 0x1bbc3,
+    // forklift_tick 0x1c09b. Use the script's idle rate plus the current rpm.
+    if (!this._over) this._rocket.forklifts.forEach((f) => {
+      const motor = updateWorldLoop(this._motors.get(f), SFX.FORKLIFT,
+        this.cameras.main, f.x, f.y, 10812 + Math.round(f.rpm || 0));
+      if (motor) this._motors.set(f, motor);
+    });
     const gears = driven.map((f) => {
-      if (!this._motors.has(f)) {
-        const motor = startMotor();
-        if (motor) this._motors.set(f, motor);
-      }
-      this._motors.get(f)?.rev(f.rpm || 0);
       if (live.length === 1) return `ПЕРЕДАЧА ${f.gear + 1}`;
       const driver = live.find((j) => j.player === f.driver);
       return `${driver.data.name || driver.data.id} · ПЕРЕДАЧА ${f.gear + 1}`;
-    });
-    this._motors.forEach((motor, f) => {
-      if (driven.includes(f)) return;
-      motor.stop();
-      this._motors.delete(f);
     });
     this._gearText.setText(gears.join('   ')).setVisible(gears.length > 0);
   }

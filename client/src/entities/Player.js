@@ -6,7 +6,7 @@ import {
   PROP_ANIMS, PROP_FRAME_INFO, HAMMER_BY_SLOT, HOOVER_BY_SLOT, hasProps, addProp, setPropFrame, setPropScale, propKey,
 } from './props';
 import { JACK_FRAME_INFO, JACK_SCALE } from './jackSprites';
-import { playSfx, stopSfx, SFX } from '../audio/sfx';
+import { playSfx, startLoop, SFX } from '../audio/sfx';
 import { MAX_CHARGE } from '../../../shared/constants.mjs';
 import {
   hammerAt, hammerKey, hammerFrameInfo, hammerScale, FIRST_HAMMER,
@@ -2212,9 +2212,11 @@ export default class Player extends Phaser.Physics.Arcade.Image {
       this.vac.setVisible(!this._vacHidden);
       // hoover_tick (VA 0x6166f, 0x6160d): its motor runs from the list's
       // show until its hide, and winds down after
-      if (this.isLocal && !this._vacHidden && !this._vacHum) this._vacHum = playSfx(SFX.HOOVER_ON);
+      if (this.isLocal && !this._vacHidden && !this._vacHum?.active()) {
+        this._vacHum = startLoop(SFX.HOOVER_ON);
+      }
       if (this._vacHidden && this._vacHum) {
-        stopSfx(this._vacHum, SFX.HOOVER_ON);
+        this._vacHum.stop();
         this._vacHum = null;
         playSfx(SFX.HOOVER_OFF);
       }
@@ -2290,6 +2292,7 @@ export default class Player extends Phaser.Physics.Arcade.Image {
 
   /** Also tears down the separate art image and its post-update hook. */
   destroy(fromScene) {
+    this._vacHum?.stop();
     if (this.scene) {
       this.scene.events.off(Phaser.Scenes.Events.POST_UPDATE, this._syncArt);
     }
